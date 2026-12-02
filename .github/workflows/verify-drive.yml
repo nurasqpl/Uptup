@@ -4,6 +4,11 @@ on:
     branches: [arena/9e613e28-uptup]
     paths: ['.github/workflows/verify-drive.yml']
   workflow_dispatch:
+    inputs:
+      link:
+        description: 'Drive link to verify'
+        required: true
+        default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
 permissions:
   contents: read
 jobs:
@@ -14,7 +19,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Download and inspect
         env:
-          DRIVE_URL: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
+          DRIVE_URL: ${{ inputs.link || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gdown-venv"
