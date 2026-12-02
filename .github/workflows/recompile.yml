@@ -295,6 +295,34 @@ jobs:
             build/win-${{ env.GAME_NAME }}/ps2run.exe
             build/win-${{ env.GAME_NAME }}/*.dll
 
+      - name: Temporary report notices
+        if: always()
+        env:
+          GAME_DIR: games/${{ env.GAME_NAME }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          game = pathlib.Path(os.environ['GAME_DIR'])
+          parts = []
+          for name in ('report.md', 'report-port.log'):
+              f = game / name
+              if not f.exists():
+                  parts.append('MISSING %s' % name)
+                  continue
+              text = f.read_text(encoding='utf-8', errors='replace')
+              if name == 'report-port.log':
+                  text = text[-14000:]
+              parts.append('== %s (%d bytes)\n%s' % (name, f.stat().st_size, text))
+          for p in sorted(game.rglob('*'))[:200]:
+              if p.is_file():
+                  parts.append('file %s %d' % (p.relative_to(game), p.stat().st_size))
+          full = '\n'.join(parts)
+          chunks = [full[i:i + 3500] for i in range(0, len(full), 3500)]
+          for n, c in enumerate(chunks[:40]):
+              esc = c.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::notice title=Up report %d/%d::%s' % (n + 1, min(len(chunks), 40), esc))
+          PY
+
       - name: Summary
         if: always()
         run: |
