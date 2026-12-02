@@ -251,6 +251,13 @@ struct HardTimer {
     std::uint64_t generation = 0;
 };
 std::map<std::uint32_t, HardTimer> g_hard_timers;
+// SetOverflowHandler (timrman #21): the callback and argument for a hard timer's counter wrapping around. Kept apart from HardTimer, so
+// that struct and its save-state layout stay as they were (state version 12). The overflow interrupt itself is not simulated: the
+// handler is only recorded, and games count to a compare value, which SetTimerHandler handles.
+struct OverflowHandler {
+    std::uint32_t handler = 0, common = 0;
+};
+std::map<std::uint32_t, OverflowHandler> g_overflow_handlers;
 std::map<std::uint32_t, std::uint64_t> g_hard_timer_start;
 
 std::uint64_t timer_cycles(const HardTimer &t, std::uint32_t ticks) {
@@ -1458,6 +1465,15 @@ void install_timrman() {
         if (t.running) arm_hard_timer(arg(c, 0));
         c.r[2] = 0;
     });
+    // SetOverflowHandler(timid, handler, common): as in ps2sdk, refused with -156 while the timer is in use
+    def("timrman", 21, "SetOverflowHandler", [](Cpu &c) {
+        if (const auto it = g_hard_timers.find(arg(c, 0)); it != g_hard_timers.end() && it->second.running) {
+            c.r[2] = static_cast<std::uint32_t>(-156);
+            return;
+        }
+        g_overflow_handlers[arg(c, 0)] = OverflowHandler{arg(c, 1), arg(c, 2)};
+        c.r[2] = 0;
+    });
     def("timrman", 22, "SetupHardTimer", [](Cpu &c) {
         HardTimer &t = g_hard_timers[arg(c, 0)];
         t.source = arg(c, 1);
@@ -1559,6 +1575,7 @@ void install_libraries() {
     g_vblank_end_waiters.clear();
     g_alarms.clear();
     g_hard_timers.clear();
+    g_overflow_handlers.clear();
     g_irq_timers.clear();
     g_irq_timer_reached.clear();
     g_irq_timers_16 = g_irq_timers_32 = 0;
@@ -1661,6 +1678,12 @@ void libs_state(ps2::state::Stream &s) {
     } else if (s.loading()) {
         g_irq_timers.clear();
         g_irq_timers_16 = g_irq_timers_32 = 0;
+    }
+    // The overflow handlers of the hardware timers (state version 12). An older state has none.
+    if (s.version() >= 12) {
+        s.map(g_overflow_handlers);
+    } else if (s.loading()) {
+        g_overflow_handlers.clear();
     }
 }
 
