@@ -6,10 +6,6 @@ name: Recompile PS2 game
 # build artifacts, so a following run with the same game name continues from the saved entries.
 
 on:
-  # Temporary diagnostics trigger for the first Up run.
-  push:
-    branches: [arena/9e613e28-uptup]
-    paths: ['.github/workflows/recompile.yml']
   workflow_dispatch:
     inputs:
       game_name:
@@ -193,13 +189,18 @@ jobs:
             echo 'Google Drive returned no file (is the link shared as "anyone with the link"?)' >&2
             exit 1
           fi
-          echo "image=$image" >> "$GITHUB_OUTPUT"
-          echo "Downloaded: $(basename "$image") ($(stat -c %s "$image") bytes)"
+          # gdown keeps the Drive display name. It can include quotes or omit
+          # the real extension, while port.sh/disc.py choose the reader by the
+          # extension. Recognize the container and give the file a plain name;
+          # the image itself is unchanged.
           kind=$(file -b "$image" || true)
           echo "File type: $kind"
           case "$kind" in
             *HTML*|*html*) echo 'Google Drive returned an HTML page instead of the file: open the link for anyone with it.' >&2; exit 1 ;;
           esac
+          image=$(python3 scripts/ci/normalize_image.py "$image" "$RUNNER_TEMP/game-image" "$kind")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "Downloaded: $(basename "$image") ($(stat -c %s "$image") bytes)"
 
       - name: Recompile and explore
         id: port
@@ -311,32 +312,6 @@ jobs:
               echo 'Отчёт не создан: смотрите report-port.log в артефакте.'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Diagnostics for the run
-        if: always()
-        env:
-          IMAGE: ${{ steps.download.outputs.image }}
-        run: |
-          python3 - <<'PY'
-          import os, pathlib
-          def esc(text):
-              return text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          parts = ['report.py exit code: ${{ steps.port.outputs.exit_code }}']
-          image = os.environ.get('IMAGE', '')
-          if image:
-              p = pathlib.Path(image)
-              parts.append('image: %s (%d bytes)' % (p.name, p.stat().st_size if p.exists() else -1))
-          game = pathlib.Path('games') / os.environ['GAME_NAME']
-          if game.is_dir():
-              parts.append('game files: ' + ', '.join(sorted(str(p.relative_to(game)) for p in game.rglob('*'))[:30]))
-          for name, limit in [('report.md', 1800), ('report-port.log', 1800), ('explore.log', 600)]:
-              p = game / name
-              if p.is_file():
-                  text = p.read_text(encoding='utf-8', errors='replace')
-                  parts.append('%s (last %d chars):\n%s' % (name, min(limit, len(text)), text[-limit:]))
-          message = '\n'.join(parts)
-          print('::error title=Up recompile diagnostics::' + esc(message[:6000]))
-          PY
 
       - name: Fail if the port did not finish
         if: always()
