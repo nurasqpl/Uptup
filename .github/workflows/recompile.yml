@@ -304,7 +304,7 @@ jobs:
           import os, pathlib
           game = pathlib.Path(os.environ['GAME_DIR'])
           parts = []
-          for name in ('report.md', 'report-port.log'):
+          for name in ('report.md', 'report-port.log', 'explore.log'):
               f = game / name
               if not f.exists():
                   parts.append('MISSING %s' % name)
@@ -312,6 +312,8 @@ jobs:
               text = f.read_text(encoding='utf-8', errors='replace')
               if name == 'report-port.log':
                   text = text[-14000:]
+              if name == 'explore.log':
+                  text = text[-9000:]
               parts.append('== %s (%d bytes)\n%s' % (name, f.stat().st_size, text))
           for p in sorted(game.rglob('*'))[:200]:
               if p.is_file():
