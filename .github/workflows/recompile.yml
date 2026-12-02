@@ -36,6 +36,10 @@ on:
         description: 'Ignore the saved continuation state and start from scratch'
         type: boolean
         default: false
+      build_android:
+        description: 'Also build an Android APK (arm64, scripts/android.sh) from the generated code'
+        type: boolean
+        default: false
       resume_from_artifact:
         description: 'Artifact name with saved state (optional); empty means the newest ps2-state-<game>-*'
         required: false
@@ -283,6 +287,43 @@ jobs:
             games/${{ env.GAME_NAME }}/report.json
             games/${{ env.GAME_NAME }}/report-port.log
             games/${{ env.GAME_NAME }}/report-pictures
+
+      # The APK: SDL2 2.32.10 activity, libmain.so (the recompiled game, software drawing: PS2_GS=cpu), libSDL2.so. The disc and
+      # the game folder are not in it: android/README.md says where they go on the device.
+      - name: Set up Java for the Android build
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install the Gradle build tool
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build the APK
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        env:
+          PS2_JOBS: '4'
+        run: |
+          set -e
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
+
+      - name: Upload the APK
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps2-android-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: build/android-${{ env.GAME_NAME }}/ps2-${{ env.GAME_NAME }}.apk
 
       - name: Upload the Windows runner
         if: ${{ always() && inputs.build_windows == true && hashFiles(format('build/win-{0}/ps2run.exe', env.GAME_NAME)) != '' }}

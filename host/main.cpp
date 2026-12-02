@@ -696,6 +696,10 @@ static int run_threads_headless(const std::function<int()> &emulate) {
     std::_Exit(result);
 }
 
+#if defined(__ANDROID__)
+// On Android SDLActivity starts the program with the C function SDL_main (the wrapper at the end of this file), not main.
+#define main ps2_main
+#endif
 int main(int argc, char **argv) {
     // first: what can go wrong from here on is reported (crash::install), and this thread keeps stack for the report
 #ifdef _WIN32
@@ -1035,3 +1039,25 @@ int main(int argc, char **argv) {
     }
     return emulate();
 }
+
+#if defined(__ANDROID__)
+#undef main
+#include <SDL_system.h>
+// Started by SDLActivity (Java) from libmain.so. The files the game needs are in the app's external folder on the device (android/README.md):
+// disc.iso (the disc image), game/ (the games/<name> folder that port.sh made) and memcard.ps2 (the save card, made when missing).
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **argv) {
+    if (argc >= 2) return ps2_main(argc, argv);
+    const char *external = SDL_AndroidGetExternalStoragePath();
+    if (!external) {
+        std::fprintf(stderr, "[android] no external storage folder: the disc and game folder are read from there\n");
+        return 1;
+    }
+    const std::string dir = external;
+    static std::vector<std::string> args;
+    args = {"ps2run", "--disc", dir + "/disc.iso", "--window", "--game-dir", dir + "/game", "--memcard", dir + "/memcard.ps2"};
+    static std::vector<char *> pointers;
+    for (std::string &a : args) pointers.push_back(a.data());
+    pointers.push_back(nullptr);
+    return ps2_main(static_cast<int>(args.size()), pointers.data());
+}
+#endif

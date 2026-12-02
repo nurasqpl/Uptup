@@ -1,0 +1,42 @@
+// The app: SDL2's Java activity (org.libsdl.app, fetched by scripts/android.sh) and the native library libmain.so with the
+// recompiled game, plus libSDL2.so. Only arm64-v8a: the generated code and the runner are built for that.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'org.libsdl.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'org.ps2recomp.up'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}

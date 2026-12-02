@@ -1,0 +1,54 @@
+#!/bin/sh
+# Builds the Android app of a recompiled game: scripts/android.sh <game> [Android NDK folder]
+#
+#   needs: the generated C++ of the game (generated/<game>, scripts/ci/recompile.sh or port.sh makes it), the Android NDK
+#   (ANDROID_NDK_HOME, or the second argument), JDK 17 and Gradle 8 on the PATH (GRADLE=... to name another Gradle)
+#   output: build/android-<game>/ps2-<game>.apk, a debug-signed arm64 app; android/README.md says how to install it and where
+#   the disc goes.
+#
+# The SDL2 source (SDL2 2.32.10, its Java activity and resources) is downloaded and checked against a pinned SHA-256 into
+# third_party/sdl2-src, the same way scripts/fetch_sdl2.sh checks the Windows package. The app is built with SDL's own
+# activity: libmain.so holds the runner, libSDL2.so SDL itself.
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+game=${1:?usage: scripts/android.sh <game> [Android NDK folder]}
+case "$game" in ''|.*|*[!A-Za-z0-9._-]*) echo "game name '$game': use letters, digits, . _ and - only" >&2; exit 2 ;; esac
+ndk=${2:-${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}}
+[ -n "$ndk" ] && [ -f "$ndk/build/cmake/android.toolchain.cmake" ] || { echo "no Android NDK: set ANDROID_NDK_HOME or pass its folder" >&2; exit 1; }
+[ -d "$here/generated/$game" ] || { echo "no generated code in generated/$game: translate the game first" >&2; exit 1; }
+
+sdl_version=2.32.10
+sdl_sha256=03f9d7c191a837525c9cda6406af2f2e48be02b5e7eb03d949cc9f1e9ca41c8b
+sdl_dir="$here/third_party/sdl2-src/SDL-release-$sdl_version"
+if [ ! -d "$sdl_dir" ]; then
+    mkdir -p "$here/third_party/sdl2-src"
+    archive="$here/third_party/sdl2-src/SDL-$sdl_version.tar.gz"
+    curl -fsSL --retry 3 -o "$archive" "https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-$sdl_version"
+    got=$(sha256sum "$archive" | cut -d' ' -f1)
+    [ "$got" = "$sdl_sha256" ] || { rm -f "$archive"; echo "SDL2: wrong SHA-256 $got (expected $sdl_sha256)" >&2; exit 1; }
+    tar -xzf "$archive" -C "$here/third_party/sdl2-src"
+fi
+
+# The runner's headers: the WebGPU header names are in runtime/src/system.cpp; the Android library does not link WebGPU.
+if [ ! -f "$here/third_party/wgpu-native/include/webgpu/webgpu.h" ]; then
+    sh "$here/scripts/fetch_wgpu.sh"
+fi
+
+build="$here/build/android-$game"
+cmake -S "$here" -B "$build" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DPS2_GENERATED="$here/generated/$game" -DPS2_SDL_SOURCE="$sdl_dir"
+ninja -C "$build" ${PS2_JOBS:+-j$PS2_JOBS} main
+
+app="$here/android/app"
+mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/java/org/libsdl/app" "$app/src/main/res"
+cp "$build/libmain.so" "$build/sdl2/libSDL2.so" "$app/src/main/jniLibs/arm64-v8a/"
+cp "$sdl_dir"/android-project/app/src/main/java/org/libsdl/app/*.java "$app/src/main/java/org/libsdl/app/"
+cp -R "$sdl_dir/android-project/app/src/main/res/." "$app/src/main/res/"
+
+cd "$here/android"
+${GRADLE:-gradle} --no-daemon :app:assembleDebug
+cp "$app/build/outputs/apk/debug/app-debug.apk" "$build/ps2-$game.apk"
+echo "APK: $build/ps2-$game.apk"

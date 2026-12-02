@@ -14,6 +14,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(PS2_GENERATED "" CACHE PATH "Folder with the C++ generated for a game")
+# Android: the SDL2 source folder (scripts/android.sh fetches it); SDL is built as the library the APK loads (android/README.md)
+set(PS2_SDL_SOURCE "" CACHE PATH "SDL2 source folder for the Android build")
 set(PS2_RUNTIME_LIB "" CACHE FILEPATH "libps2runtime.a built earlier from this source tree (scripts/runtime.sh); a game links it instead of compiling the runtime again")
 
 # ps2run.exe with no DLL next to it (SDL2 and winpthread linked in): the single-file pack (scripts/extract_disc.py bundle). The normal Windows build
@@ -229,7 +231,12 @@ if(NOT EMSCRIPTEN)
 endif()
 
 set(PS2_WGPU_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native" CACHE PATH "wgpu-native release folder")
-if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
+# Android has no WebGPU library here: its frames come from the software renderer (PS2_GS=cpu). Only the headers are needed, because
+# runtime/src/system.cpp includes gs/gpu headers that name WebGPU types.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_WGPU_DIR}/include/webgpu/webgpu.h")
+    target_include_directories(ps2runtime PRIVATE "${PS2_WGPU_DIR}/include")
+endif()
+if(EMSCRIPTEN OR (NOT CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a"))
     set(PS2_GS_WGSL "${CMAKE_BINARY_DIR}/gs_wgsl.cpp")
     add_custom_command(OUTPUT "${PS2_GS_WGSL}"
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/gs.wgsl -DOUT=${PS2_GS_WGSL} -DNAME=kGsShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
@@ -708,6 +715,18 @@ if(PS2_GENERATED)
         return()
     endif()
 
+    if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+        # libmain.so: the SDL activity loads it and starts SDL_main in host/main.cpp; the APK packs it with libSDL2.so (android/)
+        if(PS2_SDL_SOURCE AND NOT TARGET SDL2::SDL2)
+            set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+            set(SDL_TEST OFF CACHE BOOL "" FORCE)
+            add_subdirectory("${PS2_SDL_SOURCE}" "${CMAKE_BINARY_DIR}/sdl2")
+        endif()
+        add_library(main SHARED host/main.cpp host/crash.cpp host/switch_file.cpp host/window.cpp host/keymap.cpp host/quickmenu.cpp host/stretch.cpp)
+        target_compile_definitions(main PRIVATE PS2_WINDOW)
+        target_link_libraries(main PRIVATE ps2game ps2runtime SDL2::SDL2 log android)
+        return()
+    endif()
     add_executable(ps2run host/main.cpp host/crash.cpp host/switch_file.cpp)  # crash.cpp: the lines a crash writes to the log; switch_file.cpp: switches.txt
     target_link_libraries(ps2run PRIVATE ps2game ps2runtime)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")

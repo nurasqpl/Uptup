@@ -78,3 +78,15 @@ __pycache__/
 
 # A previous run's artifacts are unpacked here before the files move to games/<name>/.
 /.state-restore/
+
+# Android app (scripts/android.sh): SDL2 source and its Java and resource files are fetched at build time, the libraries and the APK
+# are built output.
+/third_party/sdl2-src/
+/android/app/src/main/java/org/libsdl/
+/android/app/src/main/res/
+/android/app/src/main/jniLibs/
+/android/app/build/
+/android/.gradle/
+/android/build/
+*.apk
+*.so

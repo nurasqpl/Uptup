@@ -88,3 +88,9 @@
   разумно сделать репозиторий приватным (`gh repo edit nurasqpl/Uptup
   --visibility private`) или не публиковать ссылки на артефакты. Исходный
   проект тоже просит не распространять собранные игры и извлечённые данные.
+
+## Android
+
+`android/` is a Gradle project for an arm64 Android app that runs a recompiled game with its software picture (`PS2_GS=cpu`).
+`scripts/android.sh <game>` builds the APK (it needs the Android NDK, JDK 17 and Gradle); the recompile workflow builds it when
+`build_android` is set. The disc image and the game folder are copied to the phone, not packed into the APK: see `android/README.md`.
