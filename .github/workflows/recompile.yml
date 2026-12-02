@@ -6,6 +6,11 @@ name: Recompile PS2 game
 # build artifacts, so a following run with the same game name continues from the saved entries.
 
 on:
+  # Temporary: start the Up run from the working branch. workflow_dispatch is
+  # available here because this workflow is also registered; removed after.
+  push:
+    branches: [arena/9e613e28-uptup]
+    paths: ['.github/workflows/recompile.yml']
   workflow_dispatch:
     inputs:
       game_name:
@@ -15,7 +20,7 @@ on:
       drive_url:
         description: 'Google Drive link to the disc image (.iso, .bin/.cue, .zip, .7z or .chd)'
         required: true
-        default: 'https://drive.google.com/file/d/1GVb9NPXSSU4um-mancuxAeFJdJQ7Nz8T/view?usp=drivesdk'
+        default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
       frames:
         description: 'Frames per exploring run'
         required: true
@@ -56,7 +61,7 @@ jobs:
     timeout-minutes: 355
     env:
       GAME_NAME: ${{ inputs.game_name || 'up' }}
-      DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1GVb9NPXSSU4um-mancuxAeFJdJQ7Nz8T/view?usp=drivesdk' }}
+      DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
       FRAMES: ${{ inputs.frames || '3600' }}
       ROUNDS: ${{ inputs.rounds || '4' }}
       PORT_TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '300' }}

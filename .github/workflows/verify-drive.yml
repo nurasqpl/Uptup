@@ -1,8 +1,5 @@
 name: Verify supplied Drive file
 on:
-  push:
-    branches: [arena/9e613e28-uptup]
-    paths: ['.github/workflows/verify-drive.yml']
   workflow_dispatch:
     inputs:
       link:
@@ -19,7 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Download and inspect
         env:
-          DRIVE_URL: ${{ inputs.link || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
+          DRIVE_URL: ${{ inputs.link }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/gdown-venv"
@@ -34,13 +31,9 @@ jobs:
               head = f.read(64)
               f.seek(16 * 2048)
               pvd = f.read(6)
-          lines = [
-              'name: %s' % p.name,
-              'size: %d bytes' % p.stat().st_size,
-              'first bytes: %s' % head[:16].hex(),
-              'is ZIP: %s' % zipfile.is_zipfile(p),
-              'ISO9660 PVD at sector 16: %s' % (pvd == b'\x01CD001'),
-          ]
+          lines = ['name: %s' % p.name, 'size: %d bytes' % p.stat().st_size,
+                   'first bytes: %s' % head[:16].hex(), 'is ZIP: %s' % zipfile.is_zipfile(p),
+                   'ISO9660 PVD at sector 16: %s' % (pvd == b'\x01CD001')]
           candidate = None
           if pvd == b'\x01CD001':
               candidate = p
