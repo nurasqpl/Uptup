@@ -6,11 +6,6 @@ name: Recompile PS2 game
 # build artifacts, so a following run with the same game name continues from the saved entries.
 
 on:
-  # Temporary: start the Up run from the working branch. workflow_dispatch is
-  # available here because this workflow is also registered; removed after.
-  push:
-    branches: [arena/9e613e28-uptup]
-    paths: ['.github/workflows/recompile.yml']
   workflow_dispatch:
     inputs:
       game_name:
