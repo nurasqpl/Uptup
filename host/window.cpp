@@ -968,13 +968,115 @@ void window_pixels(int &w, int &h) {
     else SDL_GetWindowSizeInPixels(g_window, &w, &h);
 }
 
+// ---- the GPU overlay of the present ----------------------------------------------------------------------------------------------
+// The GPU shows one overlay rectangle over the game's picture: the menu's. With the FPS panel or the touch pad on (the Android app
+// turns the FPS panel on by default; PS2_TOUCH turns the pad on), they are drawn into one picture of the whole window together with
+// the menu, the way draw_fps_sdl and draw_touch_sdl draw them over the SDL picture. Otherwise the menu's own picture goes over as before.
+std::vector<std::uint32_t> g_hud;          // the composed overlay: window size, ABGR like the menu's picture
+bool g_hud_dirty = true;                   // the menu's picture changed: hand the overlay over again
+bool g_hud_composed = false;               // the last hand-over was a composed picture
+std::uint64_t g_hud_touch_key = 0;         // the touch pad's state it was made with
+std::string g_hud_fps_text;                // the FPS line it was made with
+int g_hud_w = 0, g_hud_h = 0;
+
+// The touch pad's state as one number (the same key draw_touch_sdl compares): a change of it means the pad is drawn again.
+std::uint64_t touch_state_key(const touch_pad::State &st) {
+    return st.pressed | (std::uint64_t{st.left_active} << 20) | (std::uint64_t{st.right_active} << 21) |
+           (std::uint64_t(st.lx + 128) << 24) | (std::uint64_t(st.ly + 128) << 32) | (std::uint64_t(st.rx + 128) << 40) |
+           (std::uint64_t(st.ry + 128) << 48);
+}
+
+// Lays picture p over g_hud at (ox, oy) with straight alpha: what the blend of the GPU overlay does to the game's picture.
+void hud_over(const quickmenu::Picture &p, int ox, int oy) {
+    if (p.width <= 0 || p.height <= 0 || p.rgba.size() < static_cast<std::size_t>(p.width) * static_cast<std::size_t>(p.height)) return;
+    for (int y = 0; y < p.height; ++y) {
+        const int dy = oy + y;
+        if (dy < 0 || dy >= g_hud_h) continue;
+        for (int x = 0; x < p.width; ++x) {
+            const int dx = ox + x;
+            if (dx < 0 || dx >= g_hud_w) continue;
+            const std::uint32_t s = p.rgba[static_cast<std::size_t>(y) * static_cast<std::size_t>(p.width) + static_cast<std::size_t>(x)];
+            const std::uint32_t sa = s >> 24;
+            if (sa == 0) continue;
+            std::uint32_t &d = g_hud[static_cast<std::size_t>(dy) * static_cast<std::size_t>(g_hud_w) + static_cast<std::size_t>(dx)];
+            if (sa == 255) {
+                d = s;
+                continue;
+            }
+            const float a = static_cast<float>(sa) / 255.0f, b = static_cast<float>(d >> 24) / 255.0f, out_a = a + b * (1.0f - a);
+            std::uint32_t out = 0;
+            for (int shift = 0; shift < 24; shift += 8) {
+                const float sc = static_cast<float>((s >> shift) & 255u) / 255.0f, dc = static_cast<float>((d >> shift) & 255u) / 255.0f;
+                const float oc = out_a > 0.0f ? (sc * a + dc * b * (1.0f - a)) / out_a : 0.0f;
+                out |= static_cast<std::uint32_t>(oc * 255.0f + 0.5f) << shift;
+            }
+            out |= static_cast<std::uint32_t>(out_a * 255.0f + 0.5f) << 24;
+            d = out;
+        }
+    }
+}
+
+// Hands the GPU the overlay for the next picture. Called on the window thread: from the menu's redraw, and before each picture (present),
+// where it does nothing unless the menu, the FPS line or the touch pad's state changed.
+void hud_update(const quickmenu::Picture *menu) {
+#ifdef PS2_GPU
+    if (!g_gpu_present) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    const bool fps = g_show_fps && !g_fps_text.empty();
+    const bool touch = g_touch_on && !g_menu.is_open() && w > 0 && h > 0;
+    const bool composed = fps || touch;
+    touch_pad::State st{};
+    touch_pad::Layout layout{};
+    std::uint64_t key = 0;
+    if (touch) {
+        layout = touch_pad::layout(w, h);
+        st = touch_pad::evaluate(layout, g_fingers);
+        key = touch_state_key(st);
+    }
+    const std::string fps_text = fps ? g_fps_text : std::string();
+    if (!g_hud_dirty && composed == g_hud_composed && key == g_hud_touch_key && fps_text == g_hud_fps_text && w == g_hud_w && h == g_hud_h) return;
+    g_hud_dirty = false;
+    g_hud_composed = composed;
+    g_hud_touch_key = key;
+    g_hud_fps_text = fps_text;
+    g_hud_w = w;
+    g_hud_h = h;
+    if (!composed) {  // nothing but the menu: its own picture, as before
+        if (menu)
+            ps2::gs::gpu::set_overlay(menu->rgba.data(), static_cast<std::uint32_t>(menu->width), static_cast<std::uint32_t>(menu->height),
+                                      static_cast<std::uint32_t>(menu->x), static_cast<std::uint32_t>(menu->y));
+        else
+            ps2::gs::gpu::set_overlay(nullptr, 0, 0, 0, 0);
+        return;
+    }
+    // The same order as the SDL picture: the menu, then the FPS panel, then the touch pad on top.
+    g_hud.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0u);
+    if (menu) hud_over(*menu, menu->x, menu->y);
+    if (fps) {
+        quickmenu::Menu::draw_stats(w, h, g_fps_text, g_fps_picture);
+        hud_over(g_fps_picture, g_fps_picture.x, g_fps_picture.y);
+    }
+    if (touch) {
+        touch_pad::draw(layout, st, g_touch_picture);
+        hud_over(g_touch_picture, 0, 0);  // draw_touch_sdl puts it at the window's corner too
+    }
+    ps2::gs::gpu::set_overlay(g_hud.data(), static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), 0, 0);
+#else
+    (void)menu;
+#endif
+}
+
 // Makes the panel (the menu, or the note after it) for the window's size and hands it to the one who draws (or takes it away).
 void menu_paint(bool show_again = true) {
     if (show_again) g_menu_redraw = true;
     g_overlay_on = g_menu.is_open() || !g_note_text.empty();
     if (!g_overlay_on) {
 #ifdef PS2_GPU
-        if (g_gpu_present) ps2::gs::gpu::set_overlay(nullptr, 0, 0, 0, 0);
+        if (g_gpu_present) {
+            g_hud_dirty = true;
+            hud_update(nullptr);
+        }
 #endif
         return;
     }
@@ -1003,8 +1105,8 @@ void menu_paint(bool show_again = true) {
     const quickmenu::Picture &p = g_menu_picture;
 #ifdef PS2_GPU
     if (g_gpu_present) {
-        ps2::gs::gpu::set_overlay(p.rgba.data(), static_cast<std::uint32_t>(p.width), static_cast<std::uint32_t>(p.height), static_cast<std::uint32_t>(p.x),
-                                  static_cast<std::uint32_t>(p.y));
+        g_hud_dirty = true;
+        hud_update(&p);
         return;
     }
 #endif
@@ -1597,6 +1699,7 @@ void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
 
 void present() {
     if (g_gpu_present) {
+        hud_update(g_overlay_on ? &g_menu_picture : nullptr);  // the FPS line and the touch pad change without a menu redraw
         ps2::present_frame();
         return;
     }
