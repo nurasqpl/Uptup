@@ -297,6 +297,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up the Android SDK
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        uses: android-actions/setup-android@v3
+
       - name: Install the Gradle build tool
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
         uses: gradle/actions/setup-gradle@v4
@@ -318,10 +322,9 @@ jobs:
             sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
             echo "SDK folder: $sdk"
             echo "NDK folder: ${ANDROID_NDK_HOME:-unset}"
-            sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
-            if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager || true)"; fi
+            sdkmanager="$(command -v sdkmanager || true)"
             echo "sdkmanager: ${sdkmanager:-not found}"
-            [ -n "$sdkmanager" ] || { echo "error: no sdkmanager"; exit 1; }
+            [ -n "$sdkmanager" ] || { echo "error: no sdkmanager on the PATH after setup-android"; exit 1; }
             yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
             "$sdkmanager" "platforms;android-34" "build-tools;34.0.0"
             sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
