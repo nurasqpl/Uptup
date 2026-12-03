@@ -1042,6 +1042,7 @@ int main(int argc, char **argv) {
 
 #if defined(__ANDROID__)
 #undef main
+#include <SDL.h>
 #include <SDL_system.h>
 // Started by SDLActivity (Java) from libmain.so. The files the game needs are in the app's external folder on the device (android/README.md):
 // disc.iso (the disc image), game/ (the games/<name> folder that port.sh made) and memcard.ps2 (the save card, made when missing).
@@ -1053,6 +1054,20 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
         return 1;
     }
     const std::string dir = external;
+    // The app has no file picker: the disc and the game folder must be in the folder above. Without them the runner stopped with a
+    // line in the log and the app closed at once, which looked like a crash. Now the player gets a message with the folder and the
+    // names that are missing.
+    std::error_code error;
+    std::string missing;
+    if (!std::filesystem::is_regular_file(dir + "/disc.iso", error)) missing += "\n- disc.iso";
+    if (!std::filesystem::is_directory(dir + "/game", error)) missing += "\n- папка game/";
+    if (!missing.empty()) {
+        const std::string text = "Не найдены файлы игры. Положите их в эту папку на телефоне:\n" + dir +
+                                 "\n\nНе хватает:" + missing + "\n\nСм. android/README.md.";
+        std::fprintf(stderr, "[android] missing game files, folder %s:%s\n", dir.c_str(), missing.c_str());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PS2 Up", text.c_str(), nullptr);
+        return 1;
+    }
     static std::vector<std::string> args;
     args = {"ps2run", "--disc", dir + "/disc.iso", "--window", "--game-dir", dir + "/game", "--memcard", dir + "/memcard.ps2"};
     static std::vector<char *> pointers;
