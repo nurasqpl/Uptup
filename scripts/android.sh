@@ -29,6 +29,28 @@ if [ ! -d "$sdl_dir" ]; then
     tar -xzf "$archive" -C "$here/third_party/sdl2-src"
 fi
 
+# SDL's onNativeSurfaceChanged (src/core/android/SDL_android.c) creates an EGL surface on the window whenever the phone's surface
+# changes, even for a window without SDL_WINDOW_OPENGL. That keeps the ANativeWindow in use, so the Vulkan surface of the GS GPU path
+# (wgpu-native) fails with ERROR_NATIVE_WINDOW_IN_USE_KHR and aborts the app (phone log of build 47190712938, run 1 and 2). SDL's own
+# window code creates the EGL surface only for OpenGL windows (video/android/SDL_androidwindow.c); this makes the surface change do the same.
+python3 - "$sdl_dir/src/core/android/SDL_android.c" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8', newline='').read()
+old = ("        /* If the surface has been previously destroyed by onNativeSurfaceDestroyed, recreate it here */\n"
+       "        if (data->egl_surface == EGL_NO_SURFACE) {\n")
+new = ("        /* If the surface has been previously destroyed by onNativeSurfaceDestroyed, recreate it here. Only for an OpenGL window: an EGL\n"
+       "           surface on any other window keeps its ANativeWindow in use, and the Vulkan surface of the GS GPU path then fails. */\n"
+       "        if (data->egl_surface == EGL_NO_SURFACE && (Android_Window->flags & SDL_WINDOW_OPENGL)) {\n")
+if new in s:
+    print('SDL_android.c: already patched')
+elif s.count(old) == 1:
+    open(p, 'w', encoding='utf-8', newline='').write(s.replace(old, new))
+    print('SDL_android.c: patched')
+else:
+    sys.exit('SDL_android.c: the patch anchor was not found (SDL %s changed?)' % 'release')
+PY
+
 # The runner's headers (the host build's wgpu-native): the WebGPU header names are in runtime/src/system.cpp.
 if [ ! -f "$here/third_party/wgpu-native/include/webgpu/webgpu.h" ]; then
     sh "$here/scripts/fetch_wgpu.sh"
