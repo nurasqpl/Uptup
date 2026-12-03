@@ -1727,9 +1727,14 @@ double resident_mb() {
 #endif
 }
 
+// The two-minute test (the Android app; PS2_FPS): the panel counts down from the first frame of the run. Each second is one sample
+// and one [test] line in the log; at zero the log gets the summary, so the speed can be read from the log.
+constexpr double kTestSeconds = 120.0;
 void show_speed() {
-    static std::uint64_t start = 0, frames = 0;
+    static std::uint64_t start = 0, frames = 0, test_start = 0;
     static double cpu_start = 0.0, gpu_start = 0.0;
+    static std::vector<double> test_fps, test_cpu;
+    static bool test_done = false;
     const std::uint64_t now = SDL_GetPerformanceCounter();
     const int cur_scale = static_cast<int>(ps2::video_scale());
     if (cur_scale != g_scale_now) {
@@ -1738,6 +1743,7 @@ void show_speed() {
     }
     if (!start) {
         start = now;
+        test_start = now;
         cpu_start = process_cpu_seconds();
         gpu_start = ps2::gpu_busy_ms();
     }
@@ -1753,10 +1759,34 @@ void show_speed() {
                   (cpu - cpu_start) / seconds * 100.0, (gpu - gpu_start) / (seconds * 10.0), resident_mb(), queued, stretched);
     g_speed_title = title;
     refresh_title();
+    const double fps = static_cast<double>(frames) / seconds, cpu_pct = (cpu - cpu_start) / seconds * 100.0;
+    const double elapsed = static_cast<double>(now - test_start) / static_cast<double>(SDL_GetPerformanceFrequency());
+    const bool testing = g_show_fps && elapsed < kTestSeconds;
+    if (testing) {
+        test_fps.push_back(fps);
+        test_cpu.push_back(cpu_pct);
+        std::fprintf(stderr, "[test] %3.0f s  %.1f fps  CPU %.0f%%  audio %.0f ms%s\n", elapsed, fps, cpu_pct, queued, stretched);
+    } else if (g_show_fps && !test_done && !test_fps.empty()) {
+        test_done = true;
+        std::vector<double> sorted = test_fps;
+        std::sort(sorted.begin(), sorted.end());
+        double sum = 0.0, cpu_sum = 0.0;
+        for (double v : test_fps) sum += v;
+        for (double v : test_cpu) cpu_sum += v;
+        const std::size_t n = sorted.size();
+        const double median = n % 2 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0;
+        std::fprintf(stderr, "[test] SUMMARY %zu s: fps average %.1f, median %.1f, min %.1f, max %.1f; CPU average %.0f%%; seconds below 30 fps %zu of %zu\n",
+                     n, sum / static_cast<double>(n), median, sorted.front(), sorted.back(), cpu_sum / static_cast<double>(n),
+                     static_cast<std::size_t>(std::count_if(test_fps.begin(), test_fps.end(), [](double v) { return v < 30.0; })), n);
+    }
     if (g_show_fps) {
-        char line[96];
-        std::snprintf(line, sizeof line, "%.1f fps  CPU %.0f%%  audio %.0f ms%s", static_cast<double>(frames) / seconds,
-                      (cpu - cpu_start) / seconds * 100.0, queued, stretched);
+        char line[128];
+        if (testing) {
+            const int left = static_cast<int>(std::ceil(kTestSeconds - elapsed));
+            std::snprintf(line, sizeof line, "test %d:%02d  %.1f fps  CPU %.0f%%  audio %.0f ms%s", left / 60, left % 60, fps, cpu_pct, queued, stretched);
+        } else {
+            std::snprintf(line, sizeof line, "%.1f fps  CPU %.0f%%  audio %.0f ms%s", fps, cpu_pct, queued, stretched);
+        }
         g_fps_text = line;
         g_fps_dirty = true;
     }

@@ -971,8 +971,9 @@ struct CheckPool {
         for (unsigned i = 0; i < n; ++i)
             workers.emplace_back([this] {
 #if defined(__linux__)
-                // Linux sets the nice value per thread: this thread (its TID) goes below the game's threads
-                setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
+                // Linux sets the nice value per thread (this thread's TID): a helper goes below the game, as in ARMSX2
+                // (GSCompileQueue: SetNicePriority(5))
+                setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 5);
 #endif
                 for (;;) {
                     std::shared_ptr<CheckJob> j;
@@ -4709,9 +4710,10 @@ bool live_init(Context &ctx) {
     g_stamp_scalar = os::env("PS2_GPU_HW_STAMP") == "scalar";
     if (!g_pool) {  // helper threads for the independence check
 #if defined(__ANDROID__)
-        // a phone: every core is checking, the helpers at the lowest priority that does not starve the game (nice 10, as ARMSX2
-        // gives its background workers), so the emulation and the vector units win the cores they need
-        unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::max(std::thread::hardware_concurrency(), 2u) : 0u;
+        // a phone: the same count as ARMSX2's background compile queue (GSCompileQueue::GetDefaultWorkerCount = hw/2 - 1, 1 to 4:
+        // 3 on an 8-core phone), at nice 5, so the game keeps the cores it needs
+        const unsigned hw = std::max(std::thread::hardware_concurrency(), 2u);
+        unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(hw / 2u - 1u, 1u, 4u) : 0u;
 #else
         unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(std::thread::hardware_concurrency() / 4u, 2u, 4u) : 0u;  // 2 on a 4-thread laptop, 4 on a 16-thread PC
 #endif
