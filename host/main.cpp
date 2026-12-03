@@ -1061,6 +1061,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
     // while the app is tested for speed: the log says each second where the emulation waits and how busy the drawing is (PS2_WAIT_STATS,
     // see runtime/src/gs/queue.cpp). Remove this line once the speed is settled: the report is for testing, not for players.
     if (ps2::os::env("PS2_WAIT_STATS").empty()) ps2::os::set_env("PS2_WAIT_STATS", "1");
+    // and the window thread's own time per kind of message and per picture (PS2_HITCH_LOG, docs of hitch.hpp): the slow pictures
+    // of a run show which message takes the time (the speed test of the app found pictures of 6 s with the window thread at 100 %)
+    if (ps2::os::env("PS2_HITCH_LOG").empty()) ps2::os::set_env("PS2_HITCH_LOG", "1");
     // The app has no file picker: the disc and the game folder must be in the folder above. Without them the runner stopped with a
     // line in the log and the app closed at once, which looked like a crash. Now the player gets a message with the folder and the
     // names that are missing.

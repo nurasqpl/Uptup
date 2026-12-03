@@ -18,8 +18,9 @@ constexpr std::uint32_t rgba(int r, int g, int b, int a) {
 constexpr std::uint32_t kBody = rgba(28, 32, 44, 150), kBodyDown = rgba(236, 196, 100, 225), kEdge = rgba(210, 216, 232, 150),
                         kLabel = rgba(240, 243, 250, 235), kLabelDown = rgba(20, 22, 28, 255), kStick = rgba(150, 160, 190, 120),
                         kKnob = rgba(235, 240, 252, 210), kKnobDown = rgba(255, 240, 200, 240);
-constexpr std::uint32_t kCross = rgba(92, 140, 236, 190), kCircle = rgba(232, 84, 96, 190), kSquare = rgba(214, 112, 200, 190),
-                        kTriangle = rgba(82, 196, 150, 190), kStickClick = rgba(120, 126, 150, 190);
+constexpr std::uint32_t kFaceBody = rgba(22, 25, 36, 205);  // the dark disc behind a face symbol, as on the classic pad
+constexpr std::uint32_t kCross = rgba(92, 140, 236, 230), kCircle = rgba(232, 84, 96, 230), kSquare = rgba(214, 112, 200, 230),
+                        kTriangle = rgba(82, 196, 150, 230), kStickClick = rgba(120, 126, 150, 190);
 
 // one pixel of the picture; the picture is straight alpha, so a source over an empty pixel is just the source
 void put(quickmenu::Picture &p, int x, int y, std::uint32_t color) {
@@ -45,6 +46,68 @@ void disc(quickmenu::Picture &p, int cx, int cy, int radius, std::uint32_t color
             if (d > r2 || (ring && d < inner)) continue;
             put(p, x, y, color);
         }
+}
+
+// A thick line (a capsule): every pixel within `half` of the segment from (x0, y0) to (x1, y1).
+void segment(quickmenu::Picture &p, double x0, double y0, double x1, double y1, double half, std::uint32_t color) {
+    const int minx = static_cast<int>(std::floor(std::min(x0, x1) - half)), maxx = static_cast<int>(std::ceil(std::max(x0, x1) + half));
+    const int miny = static_cast<int>(std::floor(std::min(y0, y1) - half)), maxy = static_cast<int>(std::ceil(std::max(y0, y1) + half));
+    const double dx = x1 - x0, dy = y1 - y0, len2 = std::max(1e-9, dx * dx + dy * dy);
+    for (int y = miny; y <= maxy; ++y)
+        for (int x = minx; x <= maxx; ++x) {
+            const double t = std::clamp(((x - x0) * dx + (y - y0) * dy) / len2, 0.0, 1.0);
+            const double ex = x0 + t * dx - x, ey = y0 + t * dy - y;
+            if (ex * ex + ey * ey <= half * half) put(p, x, y, color);
+        }
+}
+
+// A filled triangle: the pixels inside (or on) its three sides.
+void triangle(quickmenu::Picture &p, double ax, double ay, double bx, double by, double cx, double cy, std::uint32_t color) {
+    const int minx = static_cast<int>(std::floor(std::min({ax, bx, cx}))), maxx = static_cast<int>(std::ceil(std::max({ax, bx, cx})));
+    const int miny = static_cast<int>(std::floor(std::min({ay, by, cy}))), maxy = static_cast<int>(std::ceil(std::max({ay, by, cy})));
+    for (int y = miny; y <= maxy; ++y)
+        for (int x = minx; x <= maxx; ++x) {
+            const double e1 = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+            const double e2 = (cx - bx) * (y - by) - (cy - by) * (x - bx);
+            const double e3 = (ax - cx) * (y - cy) - (ay - cy) * (x - cx);
+            const bool neg = e1 < 0 || e2 < 0 || e3 < 0, pos = e1 > 0 || e2 > 0 || e3 > 0;
+            if (!(neg && pos)) put(p, x, y, color);
+        }
+}
+
+// The PlayStation symbol of a face button drawn as lines, so it looks the same on every phone (no font needed): a triangle, a
+// circle ring, a cross and a square, `s` the half size of the symbol and `t` the stroke's width.
+void symbol(quickmenu::Picture &p, Id id, int cx, int cy, int r, std::uint32_t color) {
+    const double s = r * 0.40, t = std::max(2.0, r / 6.0), h = t / 2.0;
+    if (id == Cross) {
+        segment(p, cx - s, cy - s, cx + s, cy + s, h, color);
+        segment(p, cx + s, cy - s, cx - s, cy + s, h, color);
+    } else if (id == Square) {
+        segment(p, cx - s, cy - s, cx + s, cy - s, h, color);
+        segment(p, cx + s, cy - s, cx + s, cy + s, h, color);
+        segment(p, cx + s, cy + s, cx - s, cy + s, h, color);
+        segment(p, cx - s, cy + s, cx - s, cy - s, h, color);
+    } else if (id == Circle) {
+        disc(p, cx, cy, static_cast<int>(std::lround(s * 1.2)), color, static_cast<int>(std::lround(t)));
+    } else if (id == Triangle) {
+        const double top = cy - s * 1.15, low = cy + s * 0.85, wide = s * 1.2;
+        segment(p, cx, top, cx + wide, low, h, color);
+        segment(p, cx + wide, low, cx - wide, low, h, color);
+        segment(p, cx - wide, low, cx, top, h, color);
+    }
+}
+
+// A D-pad arm's arrow: a triangle pointing out of the middle of the pad, `size` from its centre to the tip.
+void arrow(quickmenu::Picture &p, Id id, int cx, int cy, double size, std::uint32_t color) {
+    double dx = 0, dy = 0;
+    if (id == Up) dy = -1;
+    else if (id == Down) dy = 1;
+    else if (id == Left) dx = -1;
+    else dx = 1;
+    const double tx = cx + dx * size, ty = cy + dy * size;                       // the tip
+    const double bx = cx - dx * size * 0.45, by = cy - dy * size * 0.45;         // the middle of the base
+    const double px = -dy * size * 0.85, py = dx * size * 0.85;                  // half of the base, across
+    triangle(p, tx, ty, bx + px, by + py, bx - px, by - py, color);
 }
 
 // A rounded rectangle: the corner radius is `r`; `ring` draws only its edge.
@@ -186,20 +249,25 @@ void draw(const Layout &layout, const State &state, quickmenu::Picture &out) {
         const bool face = item.id == Cross || item.id == Circle || item.id == Square || item.id == Triangle || item.id == L3 || item.id == R3;
         const bool shoulder = item.id == L1 || item.id == L2 || item.id == R1 || item.id == R2;
         const bool pill = item.id == Select || item.id == Start || item.id == Menu;
-        if (face) {
-            const std::uint32_t colour = item.id == Cross ? kCross : item.id == Circle ? kCircle : item.id == Square ? kSquare : item.id == Triangle ? kTriangle : kStickClick;
+        if (face && (item.id == L3 || item.id == R3)) {  // the stick clicks have no symbol: a grey disc with its name
             const int cx = item.x + item.w / 2, cy = item.y + item.h / 2, r = item.w / 2;
-            disc(out, cx, cy, r, down ? kBodyDown : colour);
+            disc(out, cx, cy, r, down ? kBodyDown : kStickClick);
             disc(out, cx, cy, r, kEdge, std::max(2, r / 14));
             label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, r);
+        } else if (face) {  // the classic face buttons: a dark disc, the coloured symbol on it (dark when pressed)
+            const std::uint32_t colour = item.id == Cross ? kCross : item.id == Circle ? kCircle : item.id == Square ? kSquare : kTriangle;
+            const int cx = item.x + item.w / 2, cy = item.y + item.h / 2, r = item.w / 2;
+            disc(out, cx, cy, r, down ? kBodyDown : kFaceBody);
+            disc(out, cx, cy, r, kEdge, std::max(2, r / 14));
+            symbol(out, item.id, cx, cy, r, down ? kLabelDown : colour);
         } else if (shoulder || pill) {
             rounded(out, item.x, item.y, item.w, item.h, corner, down ? kBodyDown : kBody);
             rounded(out, item.x, item.y, item.w, item.h, corner, kEdge, std::max(2, item.h / 18));
             label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, item.h * 3 / 5);
-        } else {  // the D-pad arms: squares with an arrow
+        } else {  // the D-pad arms: the classic cross, each arm with its arrow (dark when pressed)
             rounded(out, item.x, item.y, item.w, item.h, corner / 2, down ? kBodyDown : kBody);
             rounded(out, item.x, item.y, item.w, item.h, corner / 2, kEdge, std::max(2, item.h / 18));
-            label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, item.h * 3 / 5);
+            arrow(out, item.id, item.x + item.w / 2, item.y + item.h / 2, std::min(item.w, item.h) * 0.26, down ? kLabelDown : kLabel);
         }
     }
     for (int side = 0; side < 2; ++side) {
