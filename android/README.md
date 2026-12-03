@@ -13,22 +13,19 @@ Build it in GitHub Actions (`Recompile PS2 game` with `build_android` set to tru
 `libmain.so` and `libSDL2.so` for arm64-v8a with the NDK, and writes `build/android-<game>/ps2-<game>.apk`. The APK is signed
 with the debug key: install it with `adb install`, or sideload it.
 
-## What the phone needs
+## First start on the phone
 
-The app does not contain the game. Put these in the app's external folder (`Android/data/org.ps2recomp.up/files/`, the folder
-that `SDL_AndroidGetExternalStoragePath` returns):
+The app does not contain the game's disc. Install the APK and open **PS2 Up**: the first screen asks for the game's disc image.
 
-- `disc.iso`: the game's disc image. Use your own copy of the game.
-- `game/`: the `games/<game>` folder that the recompile made. The continuation state artifact (`ps2-state-<game>-…`) holds its
-  state files (`entries.txt`, `misses.txt`, `overlays`, `programs`, `vu0`, `vu1`); copy them into `game/`.
-- `memcard.ps2` is made on the first start when it is missing; saves are kept there.
+1. Press **Выбрать ISO-файл игры** and pick your own copy of the game (an `.iso` file). The app copies it into its folder on the
+   phone (`Android/data/org.ps2recomp.up/files/`, the folder that `SDL_AndroidGetExternalStoragePath` returns) and checks that it is
+   an ISO image. A file that is not one is refused and the old disc stays.
+2. Press **Запустить**. The game folder (`game/`: entries, overlays, programs, vu0, vu1) is copied from the APK at the first
+   start, so nothing else has to be copied by hand. A new APK build copies it again.
+3. `memcard.ps2` is made on the first start when it is missing; saves are kept there.
 
-On a PC with `adb`, the folder is written with:
-
-    adb push disc.iso /sdcard/Android/data/org.ps2recomp.up/files/disc.iso
-    adb push games/up /sdcard/Android/data/org.ps2recomp.up/files/game
-
-The app starts with `--window --disc … --game-dir … --memcard …` (see `SDL_main` at the end of `host/main.cpp`).
+The game folder is the `games/<game>` folder that the recompile made. `scripts/android.sh` puts it into the APK's assets, when
+`games/<game>/entries.txt` exists (the recompile workflow runs `port.sh` before it builds the APK).
 
 ## What is different from the PC build
 

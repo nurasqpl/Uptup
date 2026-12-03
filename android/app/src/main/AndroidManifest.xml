@@ -14,6 +14,7 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- The class names are full names: the Gradle namespace is org.libsdl.app, so a name like ".MenuActivity" would not resolve. -->
     <application
         android:label="PS2 Up"
         android:icon="@mipmap/ic_launcher"
@@ -21,8 +22,19 @@
         android:theme="@style/AppTheme"
         android:hardwareAccelerated="true">
 
-        <!-- SDLActivity loads libmain.so (the recompiled game) and starts its SDL_main; the game's disc and memory card are in
-             the app's own folder on the device (android/README.md). -->
+        <!-- The first screen: the player picks the disc image; the app copies it and the game folder into its own folder, then starts
+             the game (SDLActivity). -->
+        <activity
+            android:name="org.ps2recomp.up.MenuActivity"
+            android:label="PS2 Up"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- SDLActivity loads libmain.so (the recompiled game) and starts its SDL_main. -->
         <activity
             android:name="org.libsdl.app.SDLActivity"
             android:label="PS2 Up"
@@ -30,12 +42,8 @@
             android:launchMode="singleInstance"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
-            android:exported="true">
+            android:exported="false">
             <meta-data android:name="android.app.lib_name" android:value="main" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
     </application>
 

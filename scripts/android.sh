@@ -53,6 +53,23 @@ strip_tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
 cp "$sdl_dir"/android-project/app/src/main/java/org/libsdl/app/*.java "$app/src/main/java/org/libsdl/app/"
 cp -R "$sdl_dir/android-project/app/src/main/res/." "$app/src/main/res/"
 
+# The game folder that port.sh made (entries.txt, misses.txt, overlays, programs, vu0, vu1) goes into the APK. The app copies it to the
+# phone itself at the first start (android/app/src/main/java/org/ps2recomp/up/MenuActivity.java). Reports and logs stay out.
+assets="$app/src/main/assets/game"
+rm -rf "$assets"
+mkdir -p "$assets"
+src="$here/games/$game"
+if [ -f "$src/entries.txt" ]; then
+    for item in entries.txt misses.txt overlays programs vu0 vu1; do
+        if [ -e "$src/$item" ]; then cp -R "$src/$item" "$assets/"; fi
+    done
+    echo "game folder in the APK: $(du -sh "$assets" | cut -f1) from $src"
+else
+    echo "warning: no $src/entries.txt, so the APK has no game folder (run port.sh first)" >&2
+fi
+# A new build is a new bundle: the app copies the folder again when this id changes.
+printf '%s\n' "$game-$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)-$(date -u +%Y%m%d%H%M%S)" > "$assets/bundle_id.txt"
+
 cd "$here/android"
 # Maven Central answers 429 (Too Many Requests) to shared runners now and then: Gradle is run again after a pause.
 attempt=1
