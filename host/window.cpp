@@ -2297,6 +2297,12 @@ bool open_window(bool fullscreen) {
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");  // the Back key is a key event for us (the quick menu), not the end of the app
     }
+#if defined(__ANDROID__)
+    // SDL turns a resizable window's creation into "any orientation" (SDLActivity.setOrientationBis: an empty hint with a resizable window
+    // requests FULL_USER), which overrides the manifest's landscape and leaves the phone in portrait with auto-rotate on. The hint names
+    // the two landscape sides, so the game starts in landscape and turns between the two like a console screen.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     const std::string initial_title = g_game_title.empty() ? g_speed_title : g_game_title + "   |   " + g_speed_title;
     g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
     if (!g_window) {
