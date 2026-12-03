@@ -87,33 +87,33 @@ Layout layout(int width, int height) {
     // the face buttons are circles of diameter d; the D-pad arms are squares of side a. Both come from the screen's height.
     const int d = std::clamp(Y(0.13), 56, 180);
     const int a = d * 4 / 5;
-    // top: shoulders at the corners, Select and Start in the middle. Menu is not up here: it opens the quick menu, which takes
-    // every touch, so it sits alone at the bottom middle, away from the buttons that are pressed in a game.
+    // top corners: the shoulders. The Back key of the phone opens the quick menu (window.cpp), so no button of the pad does:
+    // a touch that lands on the top of the screen cannot open the menu by mistake.
     const int shoulder_w = std::clamp(X(0.14), 110, 320), shoulder_h = std::clamp(Y(0.10), 44, 120);
     l.items.push_back({L2, X(0.02), Y(0.03), shoulder_w, shoulder_h, "L2"});
     l.items.push_back({L1, X(0.02), Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "L1"});
     l.items.push_back({R2, width - X(0.02) - shoulder_w, Y(0.03), shoulder_w, shoulder_h, "R2"});
     l.items.push_back({R1, width - X(0.02) - shoulder_w, Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "R1"});
+    // bottom middle, between the two thumbs, as on a pad: Select and Start
     const int pill_w = std::clamp(X(0.07), 90, 200), pill_h = std::clamp(Y(0.065), 34, 80);
-    l.items.push_back({Select, X(0.40), Y(0.03), pill_w, pill_h, "Выбор"});
-    l.items.push_back({Start, X(0.50), Y(0.03), pill_w, pill_h, "Старт"});
-    l.items.push_back({Menu, X(0.5) - pill_w / 2, Y(0.94) - pill_h / 2, pill_w, pill_h, "Меню"});
-    // the D-pad, left middle
-    const int dx = X(0.13), dy = Y(0.46);
+    l.items.push_back({Select, X(0.5) - pill_w - 12, Y(0.90), pill_w, pill_h, "Выбор"});
+    l.items.push_back({Start, X(0.5) + 12, Y(0.90), pill_w, pill_h, "Старт"});
+    // the left thumb: the D-pad above the left stick
+    const int dx = X(0.14), dy = Y(0.52);
     l.items.push_back({Up, dx - a / 2, dy - a - a / 2, a, a, "\u2191"});
     l.items.push_back({Down, dx - a / 2, dy + a / 2, a, a, "\u2193"});
     l.items.push_back({Left, dx - a - a / 2, dy - a / 2, a, a, "\u2190"});
     l.items.push_back({Right, dx + a / 2, dy - a / 2, a, a, "\u2192"});
-    // the face buttons, right middle: triangle on top, cross below, square left, circle right
-    const int fx = X(0.86), fy = Y(0.46), off = d * 3 / 4;  // neighbours must not overlap: centres d * 0.75 * sqrt 2 apart
+    // the right thumb: the four face buttons, triangle on top, cross below, square left, circle right
+    const int fx = X(0.86), fy = Y(0.52), off = d * 3 / 4;  // neighbours must not overlap: centres d * 0.75 * sqrt 2 apart
     l.items.push_back({Triangle, fx - d / 2, fy - off - d / 2, d, d, "\u25B3"});
     l.items.push_back({Cross, fx - d / 2, fy + off - d / 2, d, d, "\u2715"});
     l.items.push_back({Square, fx - off - d / 2, fy - d / 2, d, d, "\u25A1"});
     l.items.push_back({Circle, fx + off - d / 2, fy - d / 2, d, d, "\u25CB"});
-    // the sticks at the bottom, under the D-pad and the face buttons
+    // the sticks: each under its thumb's buttons
     const int stick_radius = std::clamp(Y(0.10), 40, 120);
-    l.left = {X(0.25), Y(0.80), stick_radius};
-    l.right = {X(0.75), Y(0.80), stick_radius};
+    l.left = {X(0.26), Y(0.84), stick_radius};
+    l.right = {X(0.74), Y(0.84), stick_radius};
     return l;
 }
 

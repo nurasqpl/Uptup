@@ -1461,8 +1461,8 @@ struct EventTimer {
     }
 };
 
-// The fingers: a finger on the pad presses its buttons (poll_port reads them); with the menu open a tap on an entry chooses it, and a
-// tap on the pad's Menu button opens the menu. Every finger event is the touch pad's (touch mouse events are off, see the start), so
+// The fingers: a finger on the pad presses its buttons (poll_port reads them); with the menu open a tap on an entry chooses it (the
+// menu itself is opened by the Back key). Every finger event is the touch pad's (touch mouse events are off, see the start), so
 // the mouse bindings of keys.ini never see a touch. Without the touch pad the events are left to the rest of the program.
 bool touch_event(const SDL_Event &e) {
     if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
@@ -1485,8 +1485,12 @@ bool touch_event(const SDL_Event &e) {
         if (g_menu.is_open()) {
             if (g_menu.select_at(f.x, f.y)) menu_command(g_menu.choose(), 1);
             menu_paint();
-        } else if (touch_pad::evaluate(touch_layout(), {f}).pressed & (1u << touch_pad::Menu)) {
-            open_menu("the touch pad");
+        } else {
+            // one line per touch: which pad button the finger is on, so a touch that presses nothing shows where it landed
+            const touch_pad::Layout layout = touch_layout();
+            const touch_pad::State st = touch_pad::evaluate(layout, {f});
+            std::fprintf(stderr, "[touch] finger %lld down at %d,%d (output %dx%d): pad bits 0x%x%s\n", static_cast<long long>(f.id), f.x, f.y,
+                         layout.width, layout.height, st.pressed, st.left_active || st.right_active ? ", a stick" : "");
         }
     }
     return true;
@@ -1507,6 +1511,11 @@ void poll() {
             close_menu("the window was closed");  // a game that waits for the menu must go on to see the halt
         }
         if (touch_event(e)) continue;
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode == SDL_SCANCODE_AC_BACK) {  // the phone's Back key: the menu
+            if (g_menu.is_open()) close_menu("the Back key");
+            else open_menu("the Back key");
+            continue;
+        }
         if (menu_event(e)) continue;
         if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_F11 && !e.key.repeat) toggle_fullscreen();
         // F1 the quick menu (menu_event), F5 quick save, F8 quick load, F9 "something is wrong here" (the game's own buttons: keys.ini,
@@ -2086,6 +2095,7 @@ bool open_window(bool fullscreen) {
     if (g_touch_on) {  // a touch is for the pad alone: no mouse events from it (the mouse keys of keys.ini would press buttons)
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+        SDL_SetHint("SDL_ANDROID_TRAP_BACK_BUTTON", "1");  // the Back key is a key event for us (the quick menu), not the end of the app
     }
     const std::string initial_title = g_game_title.empty() ? g_speed_title : g_game_title + "   |   " + g_speed_title;
     g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
