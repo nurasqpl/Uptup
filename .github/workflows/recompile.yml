@@ -308,36 +308,36 @@ jobs:
         env:
           PS2_JOBS: '4'
         run: |
-          # Everything this step does (SDK packages, the APK build) writes to one log. A failure is also written as annotations: the
-          # error lines, then the end of the log. The run's logs cannot be fetched from outside GitHub, the annotations can.
+          # The runner has no Android SDK at its usual path, so this step installs what the build needs into its own folder: the
+          # command-line tools from dl.google.com, then platform 34, build-tools 34.0.0 and the NDK. Everything writes to one log; a
+          # failure is also written as annotations (the error lines, then the end of the log): the run's logs cannot be fetched from
+          # outside GitHub, the annotations can.
           mkdir -p "build/android-$GAME_NAME"
           log="build/android-$GAME_NAME/build.log"
+          ndk_version=27.2.12479018
           set +e
           (
             set -e
-            sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-            echo "SDK folder: $sdk"
-            echo "NDK folder: ${ANDROID_NDK_HOME:-unset}"
-            # What the runner image has: the packages Gradle needs (platform 34, build-tools 34.0.0) and sdkmanager, if any.
-            echo "--- SDK folder contents:"; ls "$sdk" || true
-            echo "--- platforms:"; ls "$sdk/platforms" || true
-            echo "--- build-tools:"; ls "$sdk/build-tools" || true
-            echo "--- cmdline-tools:"; ls "$sdk/cmdline-tools" || true
-            sdkmanager="$(command -v sdkmanager || true)"
-            if [ -z "$sdkmanager" ]; then sdkmanager="$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"; fi
-            echo "sdkmanager: ${sdkmanager:-not found}"
-            if [ -n "$sdkmanager" ]; then
-              yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
-              [ -d "$sdk/platforms/android-34" ] || "$sdkmanager" "platforms;android-34"
-              [ -d "$sdk/build-tools/34.0.0" ] || "$sdkmanager" "build-tools;34.0.0"
+            sdk="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$sdk/cmdline-tools"
+            if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              unzip -q -o "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+              rm -rf "$sdk/cmdline-tools/latest"
+              mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
             fi
-            [ -d "$sdk/platforms/android-34" ] || { echo "error: platform android-34 is not in $sdk and no sdkmanager installs it"; exit 1; }
+            export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+            sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
+            "$sdkmanager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0" "ndk;$ndk_version" > /dev/null
+            echo "SDK installed in $sdk: $(ls "$sdk/platforms" | tr '\n' ' ') $(ls "$sdk/ndk" | tr '\n' ' ')"
+            export ANDROID_NDK_HOME="$sdk/ndk/$ndk_version"
             sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
           ) > "$log" 2>&1
           code=$?
           set -e
           if [ "$code" -ne 0 ]; then
-            grep -n -i -E "error|undefined|fail|wrong|not found|exception|cannot|denied|no sdk|no android" "$log" | head -40 | cut -c1-600 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -n -i -E "error|undefined|fail|wrong|not found|exception|cannot|denied|no such" "$log" | head -40 | cut -c1-600 | while IFS= read -r line; do echo "::error::$line"; done
             tail -120 "$log" | cut -c1-600 | while IFS= read -r line; do echo "::notice::$line"; done
             exit "$code"
           fi
