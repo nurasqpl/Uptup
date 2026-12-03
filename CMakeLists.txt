@@ -231,12 +231,17 @@ if(NOT EMSCRIPTEN)
 endif()
 
 set(PS2_WGPU_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native" CACHE PATH "wgpu-native release folder")
-# Android has no WebGPU library here: its frames come from the software renderer (PS2_GS=cpu). Only the headers are needed, because
-# runtime/src/system.cpp includes gs/gpu headers that name WebGPU types.
-if(CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_WGPU_DIR}/include/webgpu/webgpu.h")
-    target_include_directories(ps2runtime PRIVATE "${PS2_WGPU_DIR}/include")
+# Android uses its own release (scripts/fetch_wgpu.sh android): the GS draws on the phone's graphics chip (runtime/src/gs/gpu). Without
+# that library the build keeps the software drawing on the window thread.
+set(PS2_WGPU_ANDROID_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native-android" CACHE PATH "wgpu-native release folder for Android")
+set(PS2_GS_WGPU_ROOT "${PS2_WGPU_DIR}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(PS2_GS_WGPU_ROOT "${PS2_WGPU_ANDROID_DIR}")
 endif()
-if(EMSCRIPTEN OR (NOT CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a"))
+if(CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_GS_WGPU_ROOT}/include/webgpu/webgpu.h")
+    target_include_directories(ps2runtime PRIVATE "${PS2_GS_WGPU_ROOT}/include")
+endif()
+if(EMSCRIPTEN OR EXISTS "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a")
     set(PS2_GS_WGSL "${CMAKE_BINARY_DIR}/gs_wgsl.cpp")
     add_custom_command(OUTPUT "${PS2_GS_WGSL}"
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/gs.wgsl -DOUT=${PS2_GS_WGSL} -DNAME=kGsShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
@@ -272,12 +277,15 @@ if(EMSCRIPTEN OR (NOT CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_WGP
         target_link_options(ps2runtime PUBLIC --use-port=emdawnwebgpu)
     else()
         if(NOT PS2_PREBUILT)
-            target_include_directories(ps2runtime PRIVATE "${PS2_WGPU_DIR}/include")
+            target_include_directories(ps2runtime PRIVATE "${PS2_GS_WGPU_ROOT}/include")
         endif()
         if(WIN32)
-            target_link_libraries(ps2runtime ${PS2_API} "${PS2_WGPU_DIR}/lib/libwgpu_native.a" ws2_32 userenv ntdll synchronization pthread m)
+            target_link_libraries(ps2runtime ${PS2_API} "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a" ws2_32 userenv ntdll synchronization pthread m)
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+            # the Android window (ANativeWindow) and the log of the native library
+            target_link_libraries(ps2runtime ${PS2_API} "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a" android log dl pthread m)
         else()
-            target_link_libraries(ps2runtime ${PS2_API} "${PS2_WGPU_DIR}/lib/libwgpu_native.a" dl pthread m)
+            target_link_libraries(ps2runtime ${PS2_API} "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a" dl pthread m)
         endif()
         if(APPLE)
             target_link_libraries(ps2runtime ${PS2_API} "-framework Metal" "-framework QuartzCore" "-framework Foundation" "-framework CoreFoundation" "-framework IOKit" "-framework IOSurface" objc)

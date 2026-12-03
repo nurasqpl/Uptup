@@ -1682,9 +1682,14 @@ void poll() {
 // PS2_WAIT_STATS=1, the SDL picture path only: once a second, how long a picture took to make (gs::display, in present())
 // and to show here (the texture, the copy, the overlays, SDL's present), with the picture's size and how often the texture was made again.
 // Off unless set; the clock reads are skipped then.
+// read at the first call, not when this file starts: host/main.cpp sets the Android defaults (PS2_WAIT_STATS=1) after static initialization
+bool show_stats_on() {
+    static const bool on = std::getenv("PS2_WAIT_STATS") != nullptr;
+    return on;
+}
+
 struct ShowStats {
     using Clock = std::chrono::steady_clock;
-    bool on = std::getenv("PS2_WAIT_STATS") != nullptr;
     Clock::time_point period = Clock::now();
     double display_ms = 0, texture_ms = 0, copy_ms = 0, overlay_ms = 0, present_ms = 0, last_display_ms = 0;
     unsigned pictures = 0, texture_made = 0;
@@ -1697,7 +1702,7 @@ double since_ms(ShowStats::Clock::time_point from) {
 }
 
 void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
-    const bool stats = g_show.on;
+    const bool stats = show_stats_on();
     ShowStats::Clock::time_point t0{};
     if (stats) t0 = ShowStats::Clock::now();
     if (w != g_tex_w || h != g_tex_h) {
@@ -1751,9 +1756,10 @@ void present() {
         return;
     }
     std::uint32_t w = 0, h = 0;
-    const auto made = g_show.on ? ShowStats::Clock::now() : ShowStats::Clock::time_point{};
+    const bool stats = show_stats_on();
+    const auto made = stats ? ShowStats::Clock::now() : ShowStats::Clock::time_point{};
     const bool ok = ps2::display_frame(g_pixels, w, h);
-    if (g_show.on) g_show.last_display_ms = since_ms(made);
+    if (stats) g_show.last_display_ms = since_ms(made);
     if (ok) show_pixels(g_pixels.data(), w, h);
 }
 

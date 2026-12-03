@@ -29,10 +29,19 @@ if [ ! -d "$sdl_dir" ]; then
     tar -xzf "$archive" -C "$here/third_party/sdl2-src"
 fi
 
-# The runner's headers: the WebGPU header names are in runtime/src/system.cpp; the Android library does not link WebGPU.
+# The runner's headers (the host build's wgpu-native): the WebGPU header names are in runtime/src/system.cpp.
 if [ ! -f "$here/third_party/wgpu-native/include/webgpu/webgpu.h" ]; then
     sh "$here/scripts/fetch_wgpu.sh"
 fi
+# The phone's own library of wgpu-native: the GS draws on the graphics chip (runtime/src/gs/gpu). Without it the build falls back to the
+# software drawing on the window thread, so a failed download stops the build here instead.
+if [ ! -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ]; then
+    sh "$here/scripts/fetch_wgpu.sh" android || exit 1
+fi
+[ -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ] && [ -f "$here/third_party/wgpu-native-android/include/webgpu/webgpu.h" ] || {
+    echo "wgpu-native android: lib/libwgpu_native.a or include/webgpu/webgpu.h missing in third_party/wgpu-native-android (the archive layout differs)" >&2
+    exit 1
+}
 
 build="$here/build/android-$game"
 cmake -S "$here" -B "$build" -G Ninja \

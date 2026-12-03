@@ -3,6 +3,9 @@
 # Another version needs its SHA-256 as the second argument: scripts/fetch_wgpu.sh v30.0.0.1 <sha256>.
 set -e
 pinned=v29.0.1.1
+# "scripts/fetch_wgpu.sh android": the Android (arm64) release for the phone's build, in third_party/wgpu-native-android (CMake: PS2_WGPU_ANDROID_DIR).
+android=0
+if [ "${1:-}" = android ]; then android=1; set -- ; fi
 version=${1:-$pinned}
 sha256=${2:-}
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,7 +13,12 @@ target="$here/third_party/wgpu-native"
 os=$(uname -s | sed "s/Darwin/macos/;s/Linux/linux/;s/MINGW.*/windows/;s/MSYS.*/windows/")
 arch=$(uname -m | sed "s/arm64/aarch64/")
 [ "$os" = windows ] && arch=$arch-gnu
-if [ -z "$sha256" ] && [ "$version" = "$pinned" ]; then
+if [ "$android" = 1 ]; then
+  # from the release page (GitHub's digest of wgpu-android-aarch64-release.zip, v29.0.1.1: 16070672 bytes)
+  os=android; arch=aarch64; version=$pinned
+  sha256=721741f1b05a20c1738166bedf7a5efb2ba4b382da689526d3fc33de22bdd573
+  target="$here/third_party/wgpu-native-android"
+elif [ -z "$sha256" ] && [ "$version" = "$pinned" ]; then
   # from the release page (GitHub's digest for each file), checked by downloading each once on 2026-10-31
   case "$os-$arch" in
     linux-x86_64)       sha256=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a ;;
