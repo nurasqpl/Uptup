@@ -1061,9 +1061,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
     // while the app is tested for speed: the log says each second where the emulation waits and how busy the drawing is (PS2_WAIT_STATS,
     // see runtime/src/gs/queue.cpp). Remove this line once the speed is settled: the report is for testing, not for players.
     if (ps2::os::env("PS2_WAIT_STATS").empty()) ps2::os::set_env("PS2_WAIT_STATS", "1");
-    // and the window thread's own time per kind of message and per picture (PS2_HITCH_LOG, docs of hitch.hpp): the slow pictures
-    // of a run show which message takes the time (the speed test of the app found pictures of 6 s with the window thread at 100 %)
-    if (ps2::os::env("PS2_HITCH_LOG").empty()) ps2::os::set_env("PS2_HITCH_LOG", "1");
+    // PS2_HITCH_LOG is NOT switched on here: with it the GPU hand-over is synchronous (gpu.cpp submit: async is off while the hitch
+    // log is on) and the window polls events differently (window.cpp), so the speed test would measure a different program than the
+    // player runs. Set it by hand only for a diagnosis (docs of hitch.hpp).
     // and every read-back of the graphics memory (a GS transfer that goes from the picture to the game, TRXDIR 1) that waits for the
     // graphics chip more than 10 ms: how many bytes and how long (gpu.cpp: read_back; gs.cpp: download_source). Suspected cause of the
     // GIF bursts of the speed test (not yet shown): each read-back waits for the whole queue of the chip.
