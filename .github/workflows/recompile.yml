@@ -297,10 +297,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up the Android SDK
-        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
-        uses: android-actions/setup-android@v3
-
       - name: Install the Gradle build tool
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
         uses: gradle/actions/setup-gradle@v4
@@ -322,11 +318,20 @@ jobs:
             sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
             echo "SDK folder: $sdk"
             echo "NDK folder: ${ANDROID_NDK_HOME:-unset}"
+            # What the runner image has: the packages Gradle needs (platform 34, build-tools 34.0.0) and sdkmanager, if any.
+            echo "--- SDK folder contents:"; ls "$sdk" || true
+            echo "--- platforms:"; ls "$sdk/platforms" || true
+            echo "--- build-tools:"; ls "$sdk/build-tools" || true
+            echo "--- cmdline-tools:"; ls "$sdk/cmdline-tools" || true
             sdkmanager="$(command -v sdkmanager || true)"
+            if [ -z "$sdkmanager" ]; then sdkmanager="$(ls "$sdk"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"; fi
             echo "sdkmanager: ${sdkmanager:-not found}"
-            [ -n "$sdkmanager" ] || { echo "error: no sdkmanager on the PATH after setup-android"; exit 1; }
-            yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+            if [ -n "$sdkmanager" ]; then
+              yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+              [ -d "$sdk/platforms/android-34" ] || "$sdkmanager" "platforms;android-34"
+              [ -d "$sdk/build-tools/34.0.0" ] || "$sdkmanager" "build-tools;34.0.0"
+            fi
+            [ -d "$sdk/platforms/android-34" ] || { echo "error: platform android-34 is not in $sdk and no sdkmanager installs it"; exit 1; }
             sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
           ) > "$log" 2>&1
           code=$?
