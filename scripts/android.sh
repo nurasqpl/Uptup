@@ -45,7 +45,11 @@ ninja -k 0 -C "$build" ${PS2_JOBS:+-j$PS2_JOBS} main
 
 app="$here/android/app"
 mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/java/org/libsdl/app" "$app/src/main/res"
-cp "$build/libmain.so" "$build/sdl2/libSDL2.so" "$app/src/main/jniLibs/arm64-v8a/"
+# The NDK compiles with -g: the debug information made libmain.so 345 MB. The APK gets stripped copies; the symbols that
+# SDL calls (SDL_main, the SDL functions) are dynamic symbols and stay.
+strip_tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+"$strip_tool" --strip-unneeded -o "$app/src/main/jniLibs/arm64-v8a/libmain.so" "$build/libmain.so"
+"$strip_tool" --strip-unneeded -o "$app/src/main/jniLibs/arm64-v8a/libSDL2.so" "$build/sdl2/libSDL2.so"
 cp "$sdl_dir"/android-project/app/src/main/java/org/libsdl/app/*.java "$app/src/main/java/org/libsdl/app/"
 cp -R "$sdl_dir/android-project/app/src/main/res/." "$app/src/main/res/"
 

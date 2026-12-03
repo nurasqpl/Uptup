@@ -333,16 +333,21 @@ jobs:
             echo "SDK installed in $sdk: $(ls "$sdk/platforms" | tr '\n' ' ') $(ls "$sdk/ndk" | tr '\n' ' ')"
             export ANDROID_NDK_HOME="$sdk/ndk/$ndk_version"
             sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
-            # What the APK holds, for the annotations (its artifact cannot be read from outside GitHub).
+            # What the APK holds, for the annotations (its artifact cannot be read from outside GitHub). A check that finds nothing
+            # does not fail the build: the report says so.
             apk="build/android-$GAME_NAME/ps2-$GAME_NAME.apk"
             check="build/android-$GAME_NAME/apk-check"
             rm -rf "$check" && mkdir -p "$check"
-            unzip -q "$apk" 'lib/*' 'classes.dex' 'AndroidManifest.xml' -d "$check" || true
+            unzip -q "$apk" 'lib/*' 'classes*.dex' 'AndroidManifest.xml' -d "$check" || true
+            lib="$check/lib/arm64-v8a/libmain.so"
             {
-              echo "APK entries (libraries and dex):"; unzip -l "$apk" | grep -E "lib/|classes.dex|AndroidManifest" || true
-              echo "libmain.so:"; readelf -h "$check/lib/arm64-v8a/libmain.so" | grep -E "Class|Machine|Type" || true
-              echo "libmain.so needs:"; readelf -d "$check/lib/arm64-v8a/libmain.so" | grep NEEDED || true
-              echo "libmain.so exports SDL_main:"; nm -D --defined-only "$check/lib/arm64-v8a/libmain.so" | grep -w SDL_main || echo "no SDL_main"
+              echo "APK entries:"; unzip -l "$apk" || true
+              echo "dex files in the APK: $(unzip -l "$apk" | grep -c -E 'classes[0-9]*[.]dex' || true)"
+              echo "SDL Java sources in the app folder: $(ls android/app/src/main/java/org/libsdl/app 2>/dev/null | wc -l)"
+              echo "compiled SDLActivity classes: $(find android/app/build -name 'SDLActivity*.class' 2>/dev/null | wc -l)"
+              echo "libmain.so (stripped):"; readelf -h "$lib" | grep -E "Class|Machine|Type" || true
+              echo "libmain.so needs:"; readelf -d "$lib" | grep NEEDED || true
+              echo "libmain.so exports SDL_main:"; nm -D --defined-only "$lib" | grep -w SDL_main || echo "no SDL_main"
               echo "libSDL2.so exports SDL_Init:"; nm -D --defined-only "$check/lib/arm64-v8a/libSDL2.so" | grep -w SDL_Init || echo "no SDL_Init"
             } > "$check/report.txt" 2>&1
             cat "$check/report.txt"
@@ -360,7 +365,11 @@ jobs:
             exit "$code"
           fi
           tail -3 "$log"
-          sed -e 's/^/::notice::apk: /' "build/android-$GAME_NAME/apk-check/report.txt"
+          check="build/android-$GAME_NAME/apk-check"
+          escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+          rm -f "$check/part."*
+          split -C 3000 "$check/report.txt" "$check/part."
+          for part in "$check/part."*; do echo "::notice::apk report: $(escape < "$part")"; done
 
       - name: Upload the APK
         if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}
