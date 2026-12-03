@@ -87,7 +87,8 @@ Layout layout(int width, int height) {
     // the face buttons are circles of diameter d; the D-pad arms are squares of side a. Both come from the screen's height.
     const int d = std::clamp(Y(0.13), 56, 180);
     const int a = d * 4 / 5;
-    // top: shoulders at the corners, Select, Start and Menu in the middle
+    // top: shoulders at the corners, Select and Start in the middle. Menu is not up here: it opens the quick menu, which takes
+    // every touch, so it sits alone at the bottom middle, away from the buttons that are pressed in a game.
     const int shoulder_w = std::clamp(X(0.14), 110, 320), shoulder_h = std::clamp(Y(0.10), 44, 120);
     l.items.push_back({L2, X(0.02), Y(0.03), shoulder_w, shoulder_h, "L2"});
     l.items.push_back({L1, X(0.02), Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "L1"});
@@ -96,7 +97,7 @@ Layout layout(int width, int height) {
     const int pill_w = std::clamp(X(0.07), 90, 200), pill_h = std::clamp(Y(0.065), 34, 80);
     l.items.push_back({Select, X(0.40), Y(0.03), pill_w, pill_h, "Выбор"});
     l.items.push_back({Start, X(0.50), Y(0.03), pill_w, pill_h, "Старт"});
-    l.items.push_back({Menu, X(0.45), Y(0.03) + pill_h + 10, pill_w, pill_h, "Меню"});
+    l.items.push_back({Menu, X(0.5) - pill_w / 2, Y(0.94) - pill_h / 2, pill_w, pill_h, "Меню"});
     // the D-pad, left middle
     const int dx = X(0.13), dy = Y(0.46);
     l.items.push_back({Up, dx - a / 2, dy - a - a / 2, a, a, "\u2191"});

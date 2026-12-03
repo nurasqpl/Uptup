@@ -799,6 +799,25 @@ touch_pad::Layout touch_layout() {
     return touch_pad::layout(w, h);
 }
 
+// A touch that goes down and up between two passes of poll_port (the window thread can be busy for seconds while a frame is
+// shown) must still press its button: the buttons a finger touched are latched when it goes, and each stays pressed for
+// kTouchTapMs. The latch is taken only while the menu is closed, so a tap on the menu does not press a button after it.
+constexpr Uint32 kTouchTapMs = 120;
+std::uint32_t g_touch_latched = 0;
+Uint32 g_touch_held_until[touch_pad::kIds] = {};
+
+// the buttons the latch holds now: the taps latched since the last call, and those of the earlier taps still within kTouchTapMs
+std::uint32_t touch_taps() {
+    const Uint32 now = SDL_GetTicks();
+    std::uint32_t held = 0;
+    for (int i = 0; i < touch_pad::kIds; ++i) {
+        if (g_touch_latched & (1u << i)) g_touch_held_until[i] = now + kTouchTapMs;
+        if (static_cast<Sint32>(g_touch_held_until[i] - now) > 0) held |= 1u << i;
+    }
+    g_touch_latched = 0;
+    return held;
+}
+
 void poll_port(int port) {
     static bool plugged[2] = {};
     SDL_GameController *pad = g_pads[port];
@@ -810,10 +829,11 @@ void poll_port(int port) {
     std::uint8_t l2 = 0xFF, r2 = 0xFF;
     std::uint8_t lx = 0x80, ly = 0x80, rx = 0x80, ry = 0x80;
     if (port == 0) read_keyboard(pressed, lx, ly, rx, ry);
-    if (port == 0 && g_touch_on && !g_fingers.empty()) {
+    if (port == 0 && g_touch_on) {
         const touch_pad::State t = touch_pad::evaluate(touch_layout(), g_fingers);
+        const std::uint32_t buttons = t.pressed | touch_taps();
         for (const auto &b : kTouchButtons)
-            if (t.pressed & (1u << b.id)) pressed |= b.mask;
+            if (buttons & (1u << b.id)) pressed |= b.mask;
         const auto to_byte = [](int v) { return static_cast<std::uint8_t>(std::clamp(128 + v, 0, 255)); };
         if (t.left_active) {
             lx = to_byte(t.lx);
@@ -1452,11 +1472,15 @@ bool touch_event(const SDL_Event &e) {
     const touch_pad::Finger f{e.tfinger.fingerId, static_cast<int>(std::lround(e.tfinger.x * pw)), static_cast<int>(std::lround(e.tfinger.y * ph))};
     auto mine = std::find_if(g_fingers.begin(), g_fingers.end(), [&](const touch_pad::Finger &o) { return o.id == f.id; });
     if (e.type == SDL_FINGERUP) {
-        if (mine != g_fingers.end()) g_fingers.erase(mine);
+        if (mine != g_fingers.end()) {
+            if (!g_menu.is_open()) g_touch_latched |= touch_pad::evaluate(touch_layout(), {*mine}).pressed;
+            g_fingers.erase(mine);
+        }
         return true;
     }
     if (mine != g_fingers.end()) *mine = f;
     else g_fingers.push_back(f);
+    if (!g_menu.is_open()) g_touch_latched |= touch_pad::evaluate(touch_layout(), {f}).pressed;
     if (e.type == SDL_FINGERDOWN) {
         if (g_menu.is_open()) {
             if (g_menu.select_at(f.x, f.y)) menu_command(g_menu.choose(), 1);
