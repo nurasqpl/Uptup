@@ -33,21 +33,23 @@ fi
 if [ ! -f "$here/third_party/wgpu-native/include/webgpu/webgpu.h" ]; then
     sh "$here/scripts/fetch_wgpu.sh"
 fi
-# The phone's own library of wgpu-native: the GS draws on the graphics chip (runtime/src/gs/gpu). Without it the build falls back to the
-# software drawing on the window thread, so a failed download stops the build here instead.
-if [ ! -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ]; then
-    sh "$here/scripts/fetch_wgpu.sh" android || exit 1
+# PS2_ANDROID_GPU=ON: the GS's GPU path needs the phone's own wgpu-native library. Off by default (the app draws in software).
+gpu="${PS2_ANDROID_GPU:-OFF}"
+if [ "$gpu" = ON ]; then
+    if [ ! -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ]; then
+        sh "$here/scripts/fetch_wgpu.sh" android || exit 1
+    fi
+    [ -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ] && [ -f "$here/third_party/wgpu-native-android/include/webgpu/webgpu.h" ] || {
+        echo "wgpu-native android: lib/libwgpu_native.a or include/webgpu/webgpu.h missing in third_party/wgpu-native-android (the archive layout differs)" >&2
+        exit 1
+    }
 fi
-[ -f "$here/third_party/wgpu-native-android/lib/libwgpu_native.a" ] && [ -f "$here/third_party/wgpu-native-android/include/webgpu/webgpu.h" ] || {
-    echo "wgpu-native android: lib/libwgpu_native.a or include/webgpu/webgpu.h missing in third_party/wgpu-native-android (the archive layout differs)" >&2
-    exit 1
-}
 
 build="$here/build/android-$game"
 cmake -S "$here" -B "$build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
-    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_BUILD_TYPE=Release -DPS2_ANDROID_GPU="$gpu" \
     -DPS2_GENERATED="$here/generated/$game" -DPS2_SDL_SOURCE="$sdl_dir"
 # -k 0: every file is built, so all the compile errors of a run come out together
 ninja -k 0 -C "$build" ${PS2_JOBS:+-j$PS2_JOBS} main

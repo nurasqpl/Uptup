@@ -231,17 +231,32 @@ if(NOT EMSCRIPTEN)
 endif()
 
 set(PS2_WGPU_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native" CACHE PATH "wgpu-native release folder")
-# Android uses its own release (scripts/fetch_wgpu.sh android): the GS draws on the phone's graphics chip (runtime/src/gs/gpu). Without
-# that library the build keeps the software drawing on the window thread.
+# Android with PS2_ANDROID_GPU uses its own release (scripts/fetch_wgpu.sh android).
 set(PS2_WGPU_ANDROID_DIR "${CMAKE_SOURCE_DIR}/third_party/wgpu-native-android" CACHE PATH "wgpu-native release folder for Android")
+# Off by default: the Android app keeps the software drawing (PS2_GS=cpu) until the GPU presentation of the window exists. ON
+# builds the GS's GPU path into libmain.so; then the app draws on the phone's graphics chip by default (gs.cpp init).
+option(PS2_ANDROID_GPU "Android: build the GS's GPU path (wgpu-native from PS2_WGPU_ANDROID_DIR)" OFF)
 set(PS2_GS_WGPU_ROOT "${PS2_WGPU_DIR}")
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    set(PS2_GS_WGPU_ROOT "${PS2_WGPU_ANDROID_DIR}")
+    # the headers: runtime/src/system.cpp includes gs/gpu headers that name WebGPU types, so they are needed with the GPU path off too
+    if(EXISTS "${PS2_WGPU_DIR}/include/webgpu/webgpu.h")
+        target_include_directories(ps2runtime PRIVATE "${PS2_WGPU_DIR}/include")
+    endif()
+    if(PS2_ANDROID_GPU)
+        set(PS2_GS_WGPU_ROOT "${PS2_WGPU_ANDROID_DIR}")
+    endif()
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Android" AND EXISTS "${PS2_GS_WGPU_ROOT}/include/webgpu/webgpu.h")
-    target_include_directories(ps2runtime PRIVATE "${PS2_GS_WGPU_ROOT}/include")
+set(PS2_GPU_BUILD OFF)
+if(EMSCRIPTEN)
+    set(PS2_GPU_BUILD ON)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    if(PS2_ANDROID_GPU AND EXISTS "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a" AND EXISTS "${PS2_GS_WGPU_ROOT}/include/webgpu/webgpu.h")
+        set(PS2_GPU_BUILD ON)
+    endif()
+elseif(EXISTS "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a")
+    set(PS2_GPU_BUILD ON)
 endif()
-if(EMSCRIPTEN OR EXISTS "${PS2_GS_WGPU_ROOT}/lib/libwgpu_native.a")
+if(PS2_GPU_BUILD)
     set(PS2_GS_WGSL "${CMAKE_BINARY_DIR}/gs_wgsl.cpp")
     add_custom_command(OUTPUT "${PS2_GS_WGSL}"
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/gs.wgsl -DOUT=${PS2_GS_WGSL} -DNAME=kGsShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
