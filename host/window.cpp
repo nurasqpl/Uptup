@@ -47,6 +47,7 @@
 
 #include "keymap.hpp"
 #include "quickmenu.hpp"
+#include "touch_pad.hpp"
 #include "ps2/crash.hpp"
 #include "ps2/hitch.hpp"
 #include "ps2/os.hpp"
@@ -157,6 +158,15 @@ quickmenu::Picture g_fps_picture;
 SDL_Texture *g_fps_texture = nullptr;
 int g_fps_texture_w = 0, g_fps_texture_h = 0;
 int g_fps_window_w = 0, g_fps_window_h = 0;
+// The touch pad (PS2_TOUCH=1; the Android app turns it on): the fingers on the screen, in output pixels, and its picture. The picture is
+// made again only when the pressed buttons, the sticks or the size change.
+bool g_touch_on = false;
+std::vector<touch_pad::Finger> g_fingers;
+quickmenu::Picture g_touch_picture;
+SDL_Texture *g_touch_texture = nullptr;
+int g_touch_texture_w = 0, g_touch_texture_h = 0;
+int g_touch_w = 0, g_touch_h = 0;
+std::uint64_t g_touch_key = ~0ull;
 Uint32 g_menu_opened_ticks = 0;
 bool g_block_input[2] = {};
 int g_stick_step[2] = {};  // the left stick moving the highlight: -1 up, 1 down, 0 near the middle
@@ -768,6 +778,25 @@ void read_keyboard(std::uint16_t &pressed, std::uint8_t &lx, std::uint8_t &ly, s
     }
 }
 
+// The pad's buttons as the touch pad names them, and the bit each one is in the PS2 pad.
+const struct {
+    touch_pad::Id id;
+    std::uint16_t mask;
+} kTouchButtons[] = {
+    {touch_pad::Up, kUp},           {touch_pad::Down, kDown},         {touch_pad::Left, kLeft},         {touch_pad::Right, kRight},
+    {touch_pad::Cross, kCross},     {touch_pad::Circle, kCircle},     {touch_pad::Square, kSquare},     {touch_pad::Triangle, kTriangle},
+    {touch_pad::L1, kL1},           {touch_pad::R1, kR1},             {touch_pad::L2, kL2},             {touch_pad::R2, kR2},
+    {touch_pad::Start, kStart},     {touch_pad::Select, kSelect},
+};
+
+// the touch pad's layout for the output's size (the renderer's, in pixels)
+touch_pad::Layout touch_layout() {
+    int w = 0, h = 0;
+    if (g_renderer) SDL_GetRendererOutputSize(g_renderer, &w, &h);
+    else SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    return touch_pad::layout(w, h);
+}
+
 void poll_port(int port) {
     static bool plugged[2] = {};
     SDL_GameController *pad = g_pads[port];
@@ -779,6 +808,20 @@ void poll_port(int port) {
     std::uint8_t l2 = 0xFF, r2 = 0xFF;
     std::uint8_t lx = 0x80, ly = 0x80, rx = 0x80, ry = 0x80;
     if (port == 0) read_keyboard(pressed, lx, ly, rx, ry);
+    if (port == 0 && g_touch_on && !g_fingers.empty()) {
+        const touch_pad::State t = touch_pad::evaluate(touch_layout(), g_fingers);
+        for (const auto &b : kTouchButtons)
+            if (t.pressed & (1u << b.id)) pressed |= b.mask;
+        const auto to_byte = [](int v) { return static_cast<std::uint8_t>(std::clamp(128 + v, 0, 255)); };
+        if (t.left_active) {
+            lx = to_byte(t.lx);
+            ly = to_byte(t.ly);
+        }
+        if (t.right_active) {
+            rx = to_byte(t.rx);
+            ry = to_byte(t.ry);
+        }
+    }
     if (pad) {
         for (const PadBinding &b : kPadButtons)
             if (b.button != SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, b.button)) pressed |= b.mask;
@@ -984,6 +1027,40 @@ void draw_fps_sdl() {
     if (lw && lh) SDL_RenderSetLogicalSize(g_renderer, lw, lh);
 }
 
+// The touch pad for the SDL renderer: its picture over the game while the menu is closed (with the menu open the menu has the screen).
+void draw_touch_sdl() {
+    if (!g_touch_on || !g_renderer || g_menu.is_open()) return;
+    int w = 0, h = 0;
+    window_pixels(w, h);
+    if (w <= 0 || h <= 0) return;
+    const touch_pad::Layout layout = touch_pad::layout(w, h);
+    const touch_pad::State st = touch_pad::evaluate(layout, g_fingers);
+    const std::uint64_t key = st.pressed | (std::uint64_t{st.left_active} << 20) | (std::uint64_t{st.right_active} << 21) |
+                              (std::uint64_t(st.lx + 128) << 24) | (std::uint64_t(st.ly + 128) << 32) |
+                              (std::uint64_t(st.rx + 128) << 40) | (std::uint64_t(st.ry + 128) << 48);
+    if (key != g_touch_key || w != g_touch_w || h != g_touch_h) {
+        touch_pad::draw(layout, st, g_touch_picture);
+        g_touch_key = key;
+        g_touch_w = w;
+        g_touch_h = h;
+        if (!g_touch_texture || g_touch_texture_w != w || g_touch_texture_h != h) {
+            if (g_touch_texture) SDL_DestroyTexture(g_touch_texture);
+            g_touch_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+            if (g_touch_texture) SDL_SetTextureBlendMode(g_touch_texture, SDL_BLENDMODE_BLEND);
+            g_touch_texture_w = w;
+            g_touch_texture_h = h;
+        }
+        if (g_touch_texture) SDL_UpdateTexture(g_touch_texture, nullptr, g_touch_picture.rgba.data(), w * 4);
+    }
+    if (!g_touch_texture) return;
+    int lw = 0, lh = 0;
+    SDL_RenderGetLogicalSize(g_renderer, &lw, &lh);
+    SDL_RenderSetLogicalSize(g_renderer, 0, 0);
+    const SDL_Rect place{0, 0, w, h};
+    SDL_RenderCopy(g_renderer, g_touch_texture, nullptr, &place);
+    if (lw && lh) SDL_RenderSetLogicalSize(g_renderer, lw, lh);
+}
+
 // the last picture once more, with the panel as it is now: the game sends no new ones while it waits
 void menu_show_again() {
     g_menu_redraw = false;
@@ -998,6 +1075,7 @@ void menu_show_again() {
     SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
     draw_menu_sdl();
     draw_fps_sdl();
+    draw_touch_sdl();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -1338,6 +1416,33 @@ struct EventTimer {
     }
 };
 
+// The fingers: a finger on the pad presses its buttons (poll_port reads them); with the menu open a tap on an entry chooses it, and a
+// tap on the pad's Menu button opens the menu. Every finger event is the touch pad's (touch mouse events are off, see the start), so
+// the mouse bindings of keys.ini never see a touch. Without the touch pad the events are left to the rest of the program.
+bool touch_event(const SDL_Event &e) {
+    if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
+    if (!g_touch_on) return false;
+    int pw = 0, ph = 0;
+    window_pixels(pw, ph);
+    const touch_pad::Finger f{e.tfinger.fingerId, static_cast<int>(std::lround(e.tfinger.x * pw)), static_cast<int>(std::lround(e.tfinger.y * ph))};
+    auto mine = std::find_if(g_fingers.begin(), g_fingers.end(), [&](const touch_pad::Finger &o) { return o.id == f.id; });
+    if (e.type == SDL_FINGERUP) {
+        if (mine != g_fingers.end()) g_fingers.erase(mine);
+        return true;
+    }
+    if (mine != g_fingers.end()) *mine = f;
+    else g_fingers.push_back(f);
+    if (e.type == SDL_FINGERDOWN) {
+        if (g_menu.is_open()) {
+            if (g_menu.select_at(f.x, f.y)) menu_command(g_menu.choose(), 1);
+            menu_paint();
+        } else if (touch_pad::evaluate(touch_layout(), {f}).pressed & (1u << touch_pad::Menu)) {
+            open_menu("the touch pad");
+        }
+    }
+    return true;
+}
+
 void poll() {
     window_stage("window thread: starting a pass of poll()");
     if (!g_script.empty()) play_pad_script();
@@ -1352,6 +1457,7 @@ void poll() {
             ps2::halt("window closed");
             close_menu("the window was closed");  // a game that waits for the menu must go on to see the halt
         }
+        if (touch_event(e)) continue;
         if (menu_event(e)) continue;
         if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_F11 && !e.key.repeat) toggle_fullscreen();
         // F1 the quick menu (menu_event), F5 quick save, F8 quick load, F9 "something is wrong here" (the game's own buttons: keys.ini,
@@ -1415,6 +1521,7 @@ void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
     SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
     draw_menu_sdl();
     draw_fps_sdl();
+    draw_touch_sdl();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -1925,6 +2032,11 @@ bool open_window(bool fullscreen) {
 #endif
     g_game_title = ps2::os::env("PS2_WINDOW_TITLE");
     g_show_fps = ps2::os::env("PS2_FPS") == "1" || ps2::os::env("PS2_FPS") == "on";
+    g_touch_on = ps2::os::env("PS2_TOUCH") == "1" || ps2::os::env("PS2_TOUCH") == "on";
+    if (g_touch_on) {  // a touch is for the pad alone: no mouse events from it (the mouse keys of keys.ini would press buttons)
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    }
     const std::string initial_title = g_game_title.empty() ? g_speed_title : g_game_title + "   |   " + g_speed_title;
     g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
     if (!g_window) {

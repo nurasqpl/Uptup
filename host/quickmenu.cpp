@@ -377,6 +377,11 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
     c.text((pad + bar_pad) * s, y, s, kHint, kDim);
 }
 
+void draw_text(Picture &p, int x, int y, int scale, const std::string &text, std::uint32_t color) {
+    Canvas c{p};
+    c.text(x, y, scale, text, color);
+}
+
 void Menu::draw_stats(int window_width, int window_height, const std::string &text, Picture &out) {
     const int pad = 3;
     const int units_w = 2 * pad + static_cast<int>(text.size()) * 6, units_h = 2 * pad + 8;

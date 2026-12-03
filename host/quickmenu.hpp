@@ -42,6 +42,9 @@ struct Picture {
     int width = 0, height = 0, x = 0, y = 0;
 };
 
+// One line of text with the built-in font, at `scale` window pixels per font pixel (the touch pad's labels use it too)
+void draw_text(Picture &p, int x, int y, int scale, const std::string &text, std::uint32_t color);
+
 class Menu {
 public:
     bool is_open() const { return open_; }
