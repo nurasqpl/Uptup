@@ -245,6 +245,21 @@ jobs:
           echo "report.py exit code: $code"
           exit 0
 
+      # The frames a second of each exploring run (the runner's [fps] lines, runtime/src/system.cpp): a notice that the API shows,
+      # and the job summary. The report.md of the run has the same numbers in its 'The game itself' part.
+      - name: Show the speed of the exploring runs
+        if: always()
+        run: |
+          log="games/${GAME_NAME}/explore.log"
+          lines=$(grep -a '^\[fps\] ' "$log" 2>/dev/null || true)
+          if [ -z "$lines" ]; then
+            echo "::notice title=Speed::no [fps] line in explore.log (the runner did not stop at the end of a run)"
+            echo "No [fps] line in explore.log." >> "$GITHUB_STEP_SUMMARY"
+          else
+            while IFS= read -r l; do echo "::notice title=Speed::$l"; done <<< "$lines"
+            { echo "### Speed of the exploring runs (headless, software drawing)"; echo '```'; echo "$lines"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Save continuation state
         if: ${{ always() && hashFiles(format('games/{0}/entries.txt', env.GAME_NAME)) != '' }}
         uses: actions/cache/save@v5
