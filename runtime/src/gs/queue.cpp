@@ -60,6 +60,8 @@ std::uint64_t now_us() { return std::chrono::duration_cast<std::chrono::microsec
 constexpr int kWaitKinds = static_cast<int>(Wait::Count);
 std::atomic<std::uint64_t> g_wait_ns[2][kWaitKinds], g_wait_n[2][kWaitKinds];   // [0] emulation thread, [1] vector-unit thread
 std::atomic<std::uint64_t> g_window_busy_ns{0};
+constexpr unsigned kMessageTypes = 17;                       // queue::Type has 17 values (kWrap .. kIdle)
+std::atomic<std::uint64_t> g_message_ns[kMessageTypes]{}, g_message_n[kMessageTypes]{};   // PS2_WAIT_STATS: the window thread per message type
 std::uint64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 int stat_role() { return g_role == Role::Vu ? 1 : 0; }   // the window thread never waits for these
 void note_wait(Wait why, std::uint64_t ns) {
@@ -82,6 +84,7 @@ struct Timeline {
     double frames = 0, frame_ms = 0, to_finish_ms = 0, to_finish_wait = 0, after_finish_ms = 0, after_finish_wait = 0, to_draw_ms = 0, to_draw_wait = 0, finish_frames = 0, draw_frames = 0, in_flight = 0;
     double cpu_start = 0;
     std::uint64_t period_start = 0, seen_ns[2][kWaitKinds] = {}, seen_n[2][kWaitKinds] = {}, seen_window = 0;
+    std::uint64_t seen_message_ns[kMessageTypes] = {}, seen_message_n[kMessageTypes] = {};
     std::uint64_t seen_pictures = 0, seen_refreshes = 0, seen_copies = 0;  // the game's picture counts (kernel pace counters) at the period start
 } g_tl;
 
@@ -475,6 +478,12 @@ void note_window_busy(std::uint64_t ns) {
     if (wait_stats()) g_window_busy_ns.fetch_add(ns, std::memory_order_relaxed);
 }
 
+void note_window_message(std::uint32_t type, std::uint64_t ns) {
+    if (!wait_stats() || type >= kMessageTypes) return;
+    g_message_ns[type].fetch_add(ns, std::memory_order_relaxed);
+    g_message_n[type].fetch_add(1, std::memory_order_relaxed);
+}
+
 void stats_vblank(std::uint32_t frame, std::uint32_t presents_in_flight, std::uint64_t pictures, std::uint64_t refreshes, std::uint64_t copies) {
     if (!wait_stats() || g_role != Role::Emulation) return;
     Timeline &t = g_tl;
@@ -546,6 +555,18 @@ void stats_vblank(std::uint32_t frame, std::uint32_t presents_in_flight, std::ui
     const double cpu_f = cpu / f, unexplained = t.frame_ms / f - cpu_f - emu_total;
     t.cpu_start += cpu;
     std::fprintf(stderr, "[wait-stats]   emulation thread: %.2f ms/frame of its own CPU time, %.2f ms/frame waiting (counted above), %.2f ms/frame neither (paused by the system, other waits)\n", cpu_f, emu_total, unexplained);
+    {   // the window thread's time per message kind this second (ms per emulation frame, and messages per frame)
+        static const char *const names[kMessageTypes] = {"wrap", "gif", "gif-reset", "reset", "soft-reset", "vblank", "present", "download", "vif1", "vif1-write", "vu-reset", "state", "vu-fence", "download-async", "path3-idle", "download-trip", "idle"};
+        std::fprintf(stderr, "[wait-stats]   window thread by message (ms/frame, messages/frame):");
+        for (unsigned k = 0; k < kMessageTypes; ++k) {
+            const std::uint64_t ns = g_message_ns[k].load(), n = g_message_n[k].load();
+            const double ms_f = ms(ns - t.seen_message_ns[k]) / f, n_f = static_cast<double>(n - t.seen_message_n[k]) / f;
+            t.seen_message_ns[k] = ns;
+            t.seen_message_n[k] = n;
+            if (n_f > 0) std::fprintf(stderr, " %s %.2f (%.2f)", names[k], ms_f, n_f);
+        }
+        std::fprintf(stderr, "\n");
+    }
     const double nf = t.finish_frames > 0 ? t.finish_frames : 1, nd = t.draw_frames > 0 ? t.draw_frames : 1;
     std::fprintf(stderr,
         "[wait-stats]   frame end (ms, wait inside it): vblank to the game's FINISH write %.2f (%.2f); FINISH write to the next vblank %.2f (%.2f); vblank to the first drawing data of the next frame %.2f (%.2f) [%.0f of %.0f frames had a FINISH]\n",

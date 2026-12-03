@@ -123,6 +123,7 @@ void notify(std::atomic<std::uint32_t> &value);
 bool wait_stats();
 void note_finish();                                                         // the emulation thread saw a FINISH write
 void note_window_busy(std::uint64_t ns);                                    // the window thread worked this long on a batch of messages
+void note_window_message(std::uint32_t type, std::uint64_t ns);             // ... and this long on one message of that Type (PS2_WAIT_STATS only)
 // the emulation thread, at the end of each frame; pictures, refreshes and copies are the game's running totals (kernel pace counters:
 // refreshes in which the shown buffer changed, refreshes, refreshes in which the game drew into the shown buffer), so the line can say
 // how many new pictures the game showed that second

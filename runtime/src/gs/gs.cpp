@@ -1954,6 +1954,8 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
             step_cpu = hitch::thread_cpu_ms();
             if (!cpu_at_start) cpu_at_start = step_cpu;
         }
+        const bool message_stats = queue::wait_stats();   // PS2_WAIT_STATS only: the time of this message, by its type
+        const auto message_start = message_stats ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         switch (h.type) {
         case queue::kGif: gif::render(static_cast<int>(h.arg0), payload, h.arg1); break;
         case queue::kGifReset: gif::render_reset(); break;
@@ -2007,6 +2009,7 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
         }
         default: break;
         }
+        if (message_stats) queue::note_window_message(h.type, static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - message_start).count()));
         if (hitch_on) {
             const double ms = hitch::ms_since(step_start);
             const unsigned kind = h.type < 16 ? h.type : 15;

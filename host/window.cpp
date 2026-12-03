@@ -1679,22 +1679,69 @@ void poll() {
         std::fprintf(stderr, "[hitch] reading the controllers and the notice took %.1f ms%s", ps2::hitch::ms_since(after_events), "\n");
 }
 
+// PS2_WAIT_STATS=1, the SDL picture path only: once a second, how long a picture took to make (gs::display, in present())
+// and to show here (the texture, the copy, the overlays, SDL's present), with the picture's size and how often the texture was made again.
+// Off unless set; the clock reads are skipped then.
+struct ShowStats {
+    using Clock = std::chrono::steady_clock;
+    bool on = std::getenv("PS2_WAIT_STATS") != nullptr;
+    Clock::time_point period = Clock::now();
+    double display_ms = 0, texture_ms = 0, copy_ms = 0, overlay_ms = 0, present_ms = 0, last_display_ms = 0;
+    unsigned pictures = 0, texture_made = 0;
+    std::uint32_t w = 0, h = 0;
+};
+ShowStats g_show;
+
+double since_ms(ShowStats::Clock::time_point from) {
+    return std::chrono::duration<double, std::milli>(ShowStats::Clock::now() - from).count();
+}
+
 void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
+    const bool stats = g_show.on;
+    ShowStats::Clock::time_point t0{};
+    if (stats) t0 = ShowStats::Clock::now();
     if (w != g_tex_w || h != g_tex_h) {
         if (g_texture) SDL_DestroyTexture(g_texture);
         g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, static_cast<int>(w), static_cast<int>(h));
         SDL_RenderSetLogicalSize(g_renderer, static_cast<int>(w), static_cast<int>(w) * (ps2::g_options.widescreen ? 9 : 3) / (ps2::g_options.widescreen ? 16 : 4));
         g_tex_w = w;
         g_tex_h = h;
+        if (stats) ++g_show.texture_made;
     }
     SDL_UpdateTexture(g_texture, nullptr, rgba, static_cast<int>(w * 4));
+    ShowStats::Clock::time_point t1{};
+    if (stats) t1 = ShowStats::Clock::now();
     SDL_RenderClear(g_renderer);
     SDL_Rect place{};
     SDL_RenderCopy(g_renderer, g_texture, nullptr, picture_place(place));
+    ShowStats::Clock::time_point t2{};
+    if (stats) t2 = ShowStats::Clock::now();
     draw_menu_sdl();
     draw_fps_sdl();
     draw_touch_sdl();
+    ShowStats::Clock::time_point t3{};
+    if (stats) t3 = ShowStats::Clock::now();
     SDL_RenderPresent(g_renderer);
+    if (!stats) return;
+    const auto t4 = ShowStats::Clock::now();
+    auto &s = g_show;
+    s.texture_ms += std::chrono::duration<double, std::milli>(t1 - t0).count();
+    s.copy_ms += std::chrono::duration<double, std::milli>(t2 - t1).count();
+    s.overlay_ms += std::chrono::duration<double, std::milli>(t3 - t2).count();
+    s.present_ms += std::chrono::duration<double, std::milli>(t4 - t3).count();
+    s.display_ms += s.last_display_ms;
+    s.last_display_ms = 0;
+    ++s.pictures;
+    s.w = w;
+    s.h = h;
+    if (t4 - s.period >= std::chrono::seconds(1) && s.pictures) {
+        const double n = s.pictures;
+        std::fprintf(stderr, "[show] %u pictures in the last second, %ux%u: make (gs::display) %.2f ms, texture %.2f ms (made again %u times), copy %.2f ms, overlays %.2f ms, SDL present %.2f ms; per picture\n",
+                     s.pictures, s.w, s.h, s.display_ms / n, s.texture_ms / n, s.texture_made, s.copy_ms / n, s.overlay_ms / n, s.present_ms / n);
+        s.period = t4;
+        s.pictures = s.texture_made = 0;
+        s.display_ms = s.texture_ms = s.copy_ms = s.overlay_ms = s.present_ms = 0;
+    }
 }
 
 void present() {
@@ -1704,7 +1751,10 @@ void present() {
         return;
     }
     std::uint32_t w = 0, h = 0;
-    if (ps2::display_frame(g_pixels, w, h)) show_pixels(g_pixels.data(), w, h);
+    const auto made = g_show.on ? ShowStats::Clock::now() : ShowStats::Clock::time_point{};
+    const bool ok = ps2::display_frame(g_pixels, w, h);
+    if (g_show.on) g_show.last_display_ms = since_ms(made);
+    if (ok) show_pixels(g_pixels.data(), w, h);
 }
 
 double audio_seconds() { return static_cast<double>(SDL_GetPerformanceCounter()) / static_cast<double>(SDL_GetPerformanceFrequency()); }
