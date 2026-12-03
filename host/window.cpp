@@ -161,6 +161,8 @@ int g_fps_window_w = 0, g_fps_window_h = 0;
 // The touch pad (PS2_TOUCH=1; the Android app turns it on): the fingers on the screen, in output pixels, and its picture. The picture is
 // made again only when the pressed buttons, the sticks or the size change.
 bool g_touch_on = false;
+// The picture's size on the screen (quick menu: Picture size): 100, 85 or 75 percent of the window, centred
+int g_view_percent = 100;
 std::vector<touch_pad::Finger> g_fingers;
 quickmenu::Picture g_touch_picture;
 SDL_Texture *g_touch_texture = nullptr;
@@ -954,6 +956,7 @@ void menu_paint(bool show_again = true) {
         quickmenu::Values v;
         v.look = keymap::look_name(g_look);
         v.scale_now = g_scale_now;
+        v.view_percent = g_view_percent;
         v.scale_next = g_scale_next;
         v.scale_locked = false;
         v.sharp_now = g_sharp_now;
@@ -1027,6 +1030,18 @@ void draw_fps_sdl() {
     if (lw && lh) SDL_RenderSetLogicalSize(g_renderer, lw, lh);
 }
 
+// The place of the game's picture on the SDL screen: the whole window at 100 %, else the same shape at 85 or 75 % of it, centred (the
+// rest stays black). Nothing for the renderer's copy at 100 %.
+const SDL_Rect *picture_place(SDL_Rect &place) {
+    if (g_view_percent >= 100 || !g_renderer) return nullptr;
+    int lw = 0, lh = 0;
+    SDL_RenderGetLogicalSize(g_renderer, &lw, &lh);  // the picture's size (set when a picture arrives)
+    if (lw <= 0 || lh <= 0) return nullptr;
+    const int w = lw * g_view_percent / 100, h = lh * g_view_percent / 100;
+    place = SDL_Rect{(lw - w) / 2, (lh - h) / 2, w, h};
+    return &place;
+}
+
 // The touch pad for the SDL renderer: its picture over the game while the menu is closed (with the menu open the menu has the screen).
 void draw_touch_sdl() {
     if (!g_touch_on || !g_renderer || g_menu.is_open()) return;
@@ -1072,7 +1087,8 @@ void menu_show_again() {
 #endif
     if (!g_renderer || !g_texture) return;
     SDL_RenderClear(g_renderer);
-    SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
+    SDL_Rect place{};
+    SDL_RenderCopy(g_renderer, g_texture, nullptr, picture_place(place));
     draw_menu_sdl();
     draw_fps_sdl();
     draw_touch_sdl();
@@ -1204,18 +1220,27 @@ void menu_command(quickmenu::Command c, int step) {
         ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_next));
         g_keys.scale = g_scale_next;
         rewrite_keys_file([](const std::string &t) { return keymap::with_scale(t, g_scale_next); }, "resolution");
-        set_notice("Resolution " + std::to_string(g_scale_next) + "x" + (g_scale_locked ? " (PS2_SCALE still sets the next start)" : ""));
+        set_notice("Разрешение " + std::to_string(g_scale_next) + "x" + (g_scale_locked ? " (PS2_SCALE задаёт следующий запуск)" : ""));
         std::fprintf(stderr, "[menu] resolution switched live to %dx\n", g_scale_next);
         break;
+    case Command::view_size: {
+        static const int kSizes[] = {100, 85, 75};
+        int at = 0;
+        for (int i = 0; i < 3; ++i)
+            if (kSizes[i] == g_view_percent) at = i;
+        g_view_percent = kSizes[(at + step + 3) % 3];
+        set_notice("Размер картинки: " + std::to_string(g_view_percent) + "%");
+        break;
+    }
     case Command::sharp_2d:
         if (g_sharp_locked) {
-            set_notice("Text and menus are set by PS2_SHARP_2D; remove it to choose here");
+            set_notice("Текст и меню заданы PS2_SHARP_2D; уберите его, чтобы выбрать здесь");
             break;
         }
         g_sharp_next = (g_sharp_next + step + 3) % 3;
         g_keys.sharp_2d = g_sharp_next;
         rewrite_keys_file([](const std::string &t) { return keymap::with_sharp_2d(t, g_sharp_next); }, "2D art filter");
-        set_notice(std::string("Text and menus: ") + keymap::sharp_2d_word(g_sharp_next) + (g_sharp_next == g_sharp_now ? "" : ", used when the game starts the next time"));
+        set_notice(std::string("Текст и меню: ") + keymap::sharp_2d_word(g_sharp_next) + (g_sharp_next == g_sharp_now ? "" : ", со следующего запуска"));
         std::fprintf(stderr, "[menu] 2D art %s for the next start (this run: %s)\n", keymap::sharp_2d_word(g_sharp_next), keymap::sharp_2d_word(g_sharp_now));
         break;
     case Command::fullscreen: toggle_fullscreen(); break;
@@ -1518,7 +1543,8 @@ void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
     }
     SDL_UpdateTexture(g_texture, nullptr, rgba, static_cast<int>(w * 4));
     SDL_RenderClear(g_renderer);
-    SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
+    SDL_Rect place{};
+    SDL_RenderCopy(g_renderer, g_texture, nullptr, picture_place(place));
     draw_menu_sdl();
     draw_fps_sdl();
     draw_touch_sdl();

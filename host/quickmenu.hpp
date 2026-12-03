@@ -13,7 +13,7 @@
 namespace quickmenu {
 
 enum class Command {
-    none, resume, save, load, look, scale, sharp_2d, fullscreen, keys, quit,
+    none, resume, save, load, look, scale, view_size, sharp_2d, fullscreen, keys, quit,
     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
     key_defaults   // keys page: put back the default keys (asked once, like Quit)
@@ -24,6 +24,7 @@ struct Values {
     std::string look;       // "Sharp + smooth edges"
     int scale_now = 1;      // the inner resolution the game runs at
     int scale_next = 1;     // the one written in keys.ini for the next start
+    int view_percent = 100;  // the picture's size on the screen: 100, 85 or 75 (percent of the window)
     bool scale_locked = false;  // PS2_SCALE is set: keys.ini does not count
     int sharp_now = 1, sharp_next = 1;  // the 2D art filter (0 soft, 1 sharp, 2 sharpest): this run's, and keys.ini's for the next start
     bool sharp_locked = false;  // PS2_SHARP_2D is set
@@ -42,8 +43,8 @@ struct Picture {
     int width = 0, height = 0, x = 0, y = 0;
 };
 
-// One line of text with the built-in font, at `scale` window pixels per font pixel (the touch pad's labels use it too)
-void draw_text(Picture &p, int x, int y, int scale, const std::string &text, std::uint32_t color);
+// One line of text at the em size `px` (window pixels), its line box top at y (the touch pad's labels use it too)
+void draw_text(Picture &p, int x, int y, int px, const std::string &text, std::uint32_t color);
 
 class Menu {
 public:

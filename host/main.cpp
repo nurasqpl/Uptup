@@ -1058,6 +1058,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
     if (ps2::os::env("PS2_FPS").empty()) ps2::os::set_env("PS2_FPS", "1");
     // the touch pad (on-screen, PS2 layout) is on in the app: a phone has no keyboard or pad
     if (ps2::os::env("PS2_TOUCH").empty()) ps2::os::set_env("PS2_TOUCH", "1");
+    // while the app is tested for speed: the log says each second where the emulation waits and how busy the drawing is (PS2_WAIT_STATS,
+    // see runtime/src/gs/queue.cpp). Remove this line once the speed is settled: the report is for testing, not for players.
+    if (ps2::os::env("PS2_WAIT_STATS").empty()) ps2::os::set_env("PS2_WAIT_STATS", "1");
     // The app has no file picker: the disc and the game folder must be in the folder above. Without them the runner stopped with a
     // line in the log and the app closed at once, which looked like a crash. Now the player gets a message with the folder and the
     // names that are missing.

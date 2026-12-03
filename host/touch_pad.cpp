@@ -1,5 +1,7 @@
 #include "touch_pad.hpp"
 
+#include "ui_text.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -11,32 +13,66 @@ namespace {
 constexpr std::uint32_t rgba(int r, int g, int b, int a) {
     return static_cast<std::uint32_t>(r) | static_cast<std::uint32_t>(g) << 8 | static_cast<std::uint32_t>(b) << 16 | static_cast<std::uint32_t>(a) << 24;
 }
-constexpr std::uint32_t kIdle = rgba(30, 34, 46, 120), kEdge = rgba(200, 205, 220, 170), kPressed = rgba(240, 200, 110, 210),
-                        kText = rgba(235, 238, 245, 235), kStick = rgba(150, 160, 185, 90), kDot = rgba(230, 236, 250, 230);
 
-void fill(quickmenu::Picture &p, int x, int y, int w, int h, std::uint32_t color) {
-    const int x0 = std::max(0, x), y0 = std::max(0, y), x1 = std::min(p.width, x + w), y1 = std::min(p.height, y + h);
-    for (int j = y0; j < y1; ++j)
-        std::fill(p.rgba.begin() + static_cast<std::ptrdiff_t>(j) * p.width + x0, p.rgba.begin() + static_cast<std::ptrdiff_t>(j) * p.width + x1, color);
+// The PlayStation colours of the face buttons, a dark body for the rest, the light that marks a press
+constexpr std::uint32_t kBody = rgba(28, 32, 44, 150), kBodyDown = rgba(236, 196, 100, 225), kEdge = rgba(210, 216, 232, 150),
+                        kLabel = rgba(240, 243, 250, 235), kLabelDown = rgba(20, 22, 28, 255), kStick = rgba(150, 160, 190, 120),
+                        kKnob = rgba(235, 240, 252, 210), kKnobDown = rgba(255, 240, 200, 240);
+constexpr std::uint32_t kCross = rgba(92, 140, 236, 190), kCircle = rgba(232, 84, 96, 190), kSquare = rgba(214, 112, 200, 190),
+                        kTriangle = rgba(82, 196, 150, 190);
+
+// one pixel of the picture; the picture is straight alpha, so a source over an empty pixel is just the source
+void put(quickmenu::Picture &p, int x, int y, std::uint32_t color) {
+    if (x < 0 || y < 0 || x >= p.width || y >= p.height) return;
+    std::uint32_t &dst = p.rgba[static_cast<std::size_t>(y) * p.width + x];
+    const int sa = static_cast<int>(color >> 24), da = static_cast<int>(dst >> 24);
+    if (sa == 0) return;
+    const int oa = sa + da * (255 - sa) / 255;
+    const auto mix = [&](int shift) {
+        const int s = static_cast<int>((color >> shift) & 0xff), d = static_cast<int>((dst >> shift) & 0xff);
+        return (s * sa + d * da * (255 - sa) / 255) / oa;
+    };
+    dst = static_cast<std::uint32_t>(mix(0)) | static_cast<std::uint32_t>(mix(8)) << 8 | static_cast<std::uint32_t>(mix(16)) << 16 |
+          static_cast<std::uint32_t>(oa) << 24;
 }
 
-// a square with a thin edge: the edge is the four sides of a bigger filled square
-void box(quickmenu::Picture &p, int x, int y, int w, int h, std::uint32_t fill_color, std::uint32_t edge) {
-    const int e = std::max(2, std::min(w, h) / 24);
-    fill(p, x, y, w, h, edge);
-    fill(p, x + e, y + e, w - 2 * e, h - 2 * e, fill_color);
-}
-
-void disc(quickmenu::Picture &p, int cx, int cy, int radius, std::uint32_t color, bool ring) {
-    const int r2 = radius * radius, inner = (radius - 3) * (radius - 3);
+// A filled disc (or a ring of the given thickness when `ring` is set).
+void disc(quickmenu::Picture &p, int cx, int cy, int radius, std::uint32_t color, int ring = 0) {
+    const int r2 = radius * radius, inner = (radius - ring) * (radius - ring);
     for (int y = cy - radius; y <= cy + radius; ++y)
         for (int x = cx - radius; x <= cx + radius; ++x) {
-            if (x < 0 || y < 0 || x >= p.width || y >= p.height) continue;
             const int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            if (d > r2) continue;
-            if (ring && d < inner) continue;
-            p.rgba[static_cast<std::size_t>(y) * p.width + x] = color;
+            if (d > r2 || (ring && d < inner)) continue;
+            put(p, x, y, color);
         }
+}
+
+// A rounded rectangle: the corner radius is `r`; `ring` draws only its edge.
+void rounded(quickmenu::Picture &p, int x, int y, int w, int h, int r, std::uint32_t color, int ring = 0) {
+    r = std::clamp(r, 0, std::min(w, h) / 2);
+    for (int j = y; j < y + h; ++j)
+        for (int i = x; i < x + w; ++i) {
+            // the corner squares are cut by circles of radius r
+            int dx = 0, dy = 0;
+            if (i < x + r) dx = x + r - i;
+            else if (i >= x + w - r) dx = i - (x + w - r - 1);
+            if (j < y + r) dy = y + r - j;
+            else if (j >= y + h - r) dy = j - (y + h - r - 1);
+            if (dx > 0 && dy > 0 && dx * dx + dy * dy > r * r) continue;
+            if (ring) {
+                const bool edge = i < x + ring || i >= x + w - ring || j < y + ring || j >= y + h - ring;
+                if (!edge) continue;
+            }
+            put(p, i, j, color);
+        }
+}
+
+// a text label in the middle of the box (x, y, w, h), its em size chosen to fit it
+void label(quickmenu::Picture &p, int x, int y, int w, int h, const std::string &text, std::uint32_t color, int max_em) {
+    int em = std::min(max_em, h * 2 / 5);
+    while (em > 8 && ui_text::width(text, em) > w * 9 / 10) --em;
+    const int tw = ui_text::width(text, em), th = ui_text::line_height(em);
+    ui_text::draw(p, x + (w - tw) / 2, y + (h - th) / 2, em, text, color);
 }
 
 }  // namespace
@@ -48,29 +84,35 @@ Layout layout(int width, int height) {
     if (width <= 0 || height <= 0) return l;
     const auto X = [&](double f) { return static_cast<int>(std::lround(f * width)); };
     const auto Y = [&](double f) { return static_cast<int>(std::lround(f * height)); };
-    // shoulders at the top corners, Start, Select and Menu in the middle of the top
-    l.items.push_back({L2, X(0.02), Y(0.03), X(0.12), Y(0.09), "L2"});
-    l.items.push_back({L1, X(0.02), Y(0.14), X(0.12), Y(0.09), "L1"});
-    l.items.push_back({R2, X(0.86), Y(0.03), X(0.12), Y(0.09), "R2"});
-    l.items.push_back({R1, X(0.86), Y(0.14), X(0.12), Y(0.09), "R1"});
-    l.items.push_back({Select, X(0.40), Y(0.03), X(0.08), Y(0.07), "SEL"});
-    l.items.push_back({Start, X(0.52), Y(0.03), X(0.08), Y(0.07), "START"});
-    l.items.push_back({Menu, X(0.46), Y(0.13), X(0.08), Y(0.07), "MENU"});
-    // the D-pad and the face buttons: a cross of four squares of side s around the middle of each side
-    const int s = std::max(16, std::min(X(0.075), Y(0.12)));
-    const int lx = X(0.14), rx = X(0.86), cy = Y(0.50);
-    l.items.push_back({Up, lx - s / 2, cy - 3 * s / 2, s, s, "^"});
-    l.items.push_back({Down, lx - s / 2, cy + s / 2, s, s, "v"});
-    l.items.push_back({Left, lx - 3 * s / 2, cy - s / 2, s, s, "<"});
-    l.items.push_back({Right, lx + s / 2, cy - s / 2, s, s, ">"});
-    l.items.push_back({Triangle, rx - s / 2, cy - 3 * s / 2, s, s, "^"});
-    l.items.push_back({Cross, rx - s / 2, cy + s / 2, s, s, "X"});
-    l.items.push_back({Square, rx - 3 * s / 2, cy - s / 2, s, s, "[]"});
-    l.items.push_back({Circle, rx + s / 2, cy - s / 2, s, s, "O"});
-    // the sticks at the bottom corners
-    const int stick_radius = std::max(24, Y(0.11));
-    l.left = {lx, Y(0.80), stick_radius};
-    l.right = {rx, Y(0.80), stick_radius};
+    // the face buttons are circles of diameter d; the D-pad arms are squares of side a. Both come from the screen's height.
+    const int d = std::clamp(Y(0.13), 56, 180);
+    const int a = d * 4 / 5;
+    // top: shoulders at the corners, Select, Start and Menu in the middle
+    const int shoulder_w = std::clamp(X(0.14), 110, 320), shoulder_h = std::clamp(Y(0.10), 44, 120);
+    l.items.push_back({L2, X(0.02), Y(0.03), shoulder_w, shoulder_h, "L2"});
+    l.items.push_back({L1, X(0.02), Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "L1"});
+    l.items.push_back({R2, width - X(0.02) - shoulder_w, Y(0.03), shoulder_w, shoulder_h, "R2"});
+    l.items.push_back({R1, width - X(0.02) - shoulder_w, Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "R1"});
+    const int pill_w = std::clamp(X(0.07), 90, 200), pill_h = std::clamp(Y(0.065), 34, 80);
+    l.items.push_back({Select, X(0.40), Y(0.03), pill_w, pill_h, "Выбор"});
+    l.items.push_back({Start, X(0.50), Y(0.03), pill_w, pill_h, "Старт"});
+    l.items.push_back({Menu, X(0.45), Y(0.03) + pill_h + 10, pill_w, pill_h, "Меню"});
+    // the D-pad, left middle
+    const int dx = X(0.13), dy = Y(0.46);
+    l.items.push_back({Up, dx - a / 2, dy - a - a / 2, a, a, "\u2191"});
+    l.items.push_back({Down, dx - a / 2, dy + a / 2, a, a, "\u2193"});
+    l.items.push_back({Left, dx - a - a / 2, dy - a / 2, a, a, "\u2190"});
+    l.items.push_back({Right, dx + a / 2, dy - a / 2, a, a, "\u2192"});
+    // the face buttons, right middle: triangle on top, cross below, square left, circle right
+    const int fx = X(0.87), fy = Y(0.46), off = d * 6 / 10;
+    l.items.push_back({Triangle, fx - d / 2, fy - off - d / 2, d, d, "\u25B3"});
+    l.items.push_back({Cross, fx - d / 2, fy + off - d / 2, d, d, "\u2715"});
+    l.items.push_back({Square, fx - off - d / 2, fy - d / 2, d, d, "\u25A1"});
+    l.items.push_back({Circle, fx + off - d / 2, fy - d / 2, d, d, "\u25CB"});
+    // the sticks at the bottom, under the D-pad and the face buttons
+    const int stick_radius = std::clamp(Y(0.10), 40, 120);
+    l.left = {X(0.25), Y(0.80), stick_radius};
+    l.right = {X(0.75), Y(0.80), stick_radius};
     return l;
 }
 
@@ -105,25 +147,37 @@ void draw(const Layout &layout, const State &state, quickmenu::Picture &out) {
     out.y = 0;
     out.rgba.assign(static_cast<std::size_t>(out.width) * out.height, 0u);
     if (out.width <= 0 || out.height <= 0) return;
-    const int text_scale = std::max(1, layout.height / 200);
+    const int corner = std::max(8, layout.height / 40);
     for (const Item &item : layout.items) {
         const bool down = state.pressed & (1u << item.id);
-        box(out, item.x, item.y, item.w, item.h, down ? kPressed : kIdle, kEdge);
-        const int text_w = static_cast<int>(std::char_traits<char>::length(item.label)) * 6 * text_scale - text_scale;
-        const int text_h = 8 * text_scale;
-        quickmenu::draw_text(out, item.x + (item.w - text_w) / 2, item.y + (item.h - text_h) / 2, text_scale, item.label,
-                             down ? rgba(16, 16, 20, 255) : kText);
+        const bool face = item.id == Cross || item.id == Circle || item.id == Square || item.id == Triangle;
+        const bool shoulder = item.id == L1 || item.id == L2 || item.id == R1 || item.id == R2;
+        const bool pill = item.id == Select || item.id == Start || item.id == Menu;
+        if (face) {
+            const std::uint32_t colour = item.id == Cross ? kCross : item.id == Circle ? kCircle : item.id == Square ? kSquare : kTriangle;
+            const int cx = item.x + item.w / 2, cy = item.y + item.h / 2, r = item.w / 2;
+            disc(out, cx, cy, r, down ? kBodyDown : colour);
+            disc(out, cx, cy, r, kEdge, std::max(2, r / 14));
+            label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, r);
+        } else if (shoulder || pill) {
+            rounded(out, item.x, item.y, item.w, item.h, corner, down ? kBodyDown : kBody);
+            rounded(out, item.x, item.y, item.w, item.h, corner, kEdge, std::max(2, item.h / 18));
+            label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, item.h * 3 / 5);
+        } else {  // the D-pad arms: squares with an arrow
+            rounded(out, item.x, item.y, item.w, item.h, corner / 2, down ? kBodyDown : kBody);
+            rounded(out, item.x, item.y, item.w, item.h, corner / 2, kEdge, std::max(2, item.h / 18));
+            label(out, item.x, item.y, item.w, item.h, item.label, down ? kLabelDown : kLabel, item.h * 3 / 5);
+        }
     }
     for (int side = 0; side < 2; ++side) {
         const Stick &stick = side ? layout.right : layout.left;
         const bool active = side ? state.right_active : state.left_active;
         const int sx = side ? state.rx : state.lx, sy = side ? state.ry : state.ly;
-        disc(out, stick.cx, stick.cy, stick.radius, kStick, true);
-        disc(out, stick.cx, stick.cy, stick.radius / 4, kStick, false);
-        if (active) {
-            const int dx = stick.cx + sx * stick.radius / 127, dy = stick.cy + sy * stick.radius / 127;
-            disc(out, dx, dy, std::max(8, stick.radius / 3), kDot, false);
-        }
+        disc(out, stick.cx, stick.cy, stick.radius, kStick);
+        disc(out, stick.cx, stick.cy, stick.radius, kEdge, std::max(2, stick.radius / 16));
+        const int knob_r = std::max(14, stick.radius / 3);
+        const int kx = stick.cx + sx * stick.radius / 127, ky = stick.cy + sy * stick.radius / 127;
+        disc(out, kx, ky, knob_r, active ? kKnobDown : kKnob);
     }
 }
 
