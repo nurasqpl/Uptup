@@ -1166,6 +1166,7 @@ int run() {
     thread_tune(Who::Emulation);
     Cpu &c = g_cpu;
     const std::uint64_t started_at = now();  // for the share of waiting loops skipped (hw.cpp)
+    const auto wall_started = std::chrono::steady_clock::now();  // for the [fps] line at the end
     if (!g_resumed) set_budget(c, kMaxSlice);
     while (!g_halted) {
         core_sample(Who::Emulation);
@@ -1233,6 +1234,11 @@ int run() {
     if (const std::uint64_t skipped = hw::spin_skipped_cycles())
         std::fprintf(stderr, "[spin] %llu cycles of waiting loops skipped (%.1f %% of the time since this run started)\n", static_cast<unsigned long long>(skipped),
                      100.0 * static_cast<double>(skipped) / static_cast<double>(std::max<std::uint64_t>(now() - started_at, 1)));
+    // Frames a second over the whole run, by the wall clock: it includes the live translation and the loading, so it is the speed
+    // a player sees over the run, not the speed of the drawing alone. The report reads the last such line.
+    const double wall_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_started).count();
+    std::fprintf(stderr, "[fps] %llu frames in %.2f s: %.2f frames a second (wall clock, live translation and loading included)\n",
+                 static_cast<unsigned long long>(g_frames), wall_seconds, wall_seconds > 0 ? static_cast<double>(g_frames) / wall_seconds : 0.0);
     std::fprintf(stderr, "[ee] stopped after %llu frames, %llu cycles: %s\n",
                  static_cast<unsigned long long>(g_frames), static_cast<unsigned long long>(now()), g_halt_reason.c_str());
     return 0;

@@ -52,6 +52,7 @@ EXTRA_WARNING = re.compile(r'^\[(?!sys\] unhandled syscall|iop\] missing)[a-z0-9
                            r'blocking call outside|inside an interrupt handler|no translated code|stopped at|bad entry)', re.I)
 STOP_LINE = re.compile(r'^\[ee\] stopped at (0x[0-9A-Fa-f]+): (.*)')
 STOPPED_AFTER = re.compile(r'^\[ee\] stopped after (\d+) frames, (\d+) cycles: ?(.*)')
+FPS_LINE = re.compile(r'^\[fps\] (\d+) frames in ([\d.]+) s: ([\d.]+) frames a second')
 NO_CODE = re.compile(r'^\[ee\] no translated code at (0x[0-9A-Fa-f]+)')
 PRIMITIVES = re.compile(r'^\[gs\] (\d+) primitives drawn')
 RUNNER_EXIT = re.compile(r'^\[port\] ps2run exited with code (\d+)')
@@ -295,7 +296,7 @@ def scan_run(lines):
     examples = {}
     syscalls, iop, warnings, halted, frames = scan_runtime(lines, examples)
     extra = {}
-    stop = stopped = no_code = primitives = runner_exit = None
+    stop = stopped = no_code = primitives = runner_exit = fps = None
     for line in lines:
         if WARNING.match(line) or SYSCALL.match(line) or IOP_MISSING.match(line):
             continue
@@ -316,6 +317,9 @@ def scan_run(lines):
         match = PRIMITIVES.match(line)
         if match:
             primitives = int(match.group(1))
+        match = FPS_LINE.match(line)
+        if match:
+            fps = dict(frames=int(match.group(1)), seconds=float(match.group(2)), per_second=float(match.group(3)))
         match = RUNNER_EXIT.match(line)
         if match:
             runner_exit = int(match.group(1))
@@ -328,7 +332,7 @@ def scan_run(lines):
     for group in ('code', 'graphics', 'sound_video', 'disc_files', 'other'):
         missing[group] = ranked(grouped.get(group, {}), examples, 'warning')
     return dict(missing=missing, halted=halted, frames=frames if stopped else None, cycles=stopped['cycles'] if stopped else None,
-                stopped_line=stopped is not None, stop=stop, no_code=no_code, primitives=primitives, runner_exit=runner_exit)
+                stopped_line=stopped is not None, stop=stop, no_code=no_code, primitives=primitives, runner_exit=runner_exit, fps=fps)
 
 
 def halt_kind(halted, has_stop_line, timed_out=False):
@@ -378,7 +382,7 @@ def gather_run(game, started, timed_out):
     runner_exit = scan['runner_exit']  # port.sh adds this line to the log only when the exit code was not 0
     kind = halt_kind(scan['halted'], stopped, timed_out)
     run = dict(ran=True, frames=scan['frames'], cycles=scan['cycles'], halt=scan['halted'], halt_kind=kind, runner_exit=runner_exit,
-               primitives=scan['primitives'], stop=scan['stop'], no_code=scan['no_code'], missing=scan['missing'])
+               primitives=scan['primitives'], stop=scan['stop'], no_code=scan['no_code'], missing=scan['missing'], fps=scan['fps'])
     return run
 
 
@@ -701,6 +705,10 @@ def render_run(r):
             '%d: %s%s' % (x['n'], x['ended'], ' (%s)' % nice_seconds(x['seconds']) if 'seconds' in x else '') for x in port['rounds']) + '.')
     if run.get('primitives') is not None:
         out.append('- The graphics chip drew %d shapes (triangles, sprites, lines) in the whole run.' % run['primitives'])
+    if run.get('fps'):
+        f = run['fps']
+        out.append('- Speed: **%.1f frames a second** (%d frames in %.1f s, wall clock, live translation included). This is the software '
+                   'drawing on a shared CI runner with no screen, so compare it only with other reports from the same runner.' % (f['per_second'], f['frames'], f['seconds']))
     return out
 
 
