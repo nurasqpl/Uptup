@@ -788,7 +788,7 @@ const struct {
     {touch_pad::Up, kUp},           {touch_pad::Down, kDown},         {touch_pad::Left, kLeft},         {touch_pad::Right, kRight},
     {touch_pad::Cross, kCross},     {touch_pad::Circle, kCircle},     {touch_pad::Square, kSquare},     {touch_pad::Triangle, kTriangle},
     {touch_pad::L1, kL1},           {touch_pad::R1, kR1},             {touch_pad::L2, kL2},             {touch_pad::R2, kR2},
-    {touch_pad::Start, kStart},     {touch_pad::Select, kSelect},
+    {touch_pad::Start, kStart},     {touch_pad::Select, kSelect},     {touch_pad::L3, kL3},             {touch_pad::R3, kR3},
 };
 
 // the touch pad's layout for the output's size (the renderer's, in pixels)
@@ -1461,8 +1461,8 @@ struct EventTimer {
     }
 };
 
-// The fingers: a finger on the pad presses its buttons (poll_port reads them); with the menu open a tap on an entry chooses it (the
-// menu itself is opened by the Back key). Every finger event is the touch pad's (touch mouse events are off, see the start), so
+// The fingers: a finger on the pad presses its buttons (poll_port reads them); with the menu open a tap on an entry chooses it, and a
+// tap on the pad's Menu button opens the menu (the Back key does too). Every finger event is the touch pad's (touch mouse events are off, see the start), so
 // the mouse bindings of keys.ini never see a touch. Without the touch pad the events are left to the rest of the program.
 bool touch_event(const SDL_Event &e) {
     if (e.type != SDL_FINGERDOWN && e.type != SDL_FINGERUP && e.type != SDL_FINGERMOTION) return false;
@@ -1485,6 +1485,8 @@ bool touch_event(const SDL_Event &e) {
         if (g_menu.is_open()) {
             if (g_menu.select_at(f.x, f.y)) menu_command(g_menu.choose(), 1);
             menu_paint();
+        } else if (touch_pad::evaluate(touch_layout(), {f}).pressed & (1u << touch_pad::Menu)) {
+            open_menu("the touch pad");
         } else {
             // one line per touch: which pad button the finger is on, so a touch that presses nothing shows where it landed
             const touch_pad::Layout layout = touch_layout();

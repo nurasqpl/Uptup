@@ -19,7 +19,7 @@ constexpr std::uint32_t kBody = rgba(28, 32, 44, 150), kBodyDown = rgba(236, 196
                         kLabel = rgba(240, 243, 250, 235), kLabelDown = rgba(20, 22, 28, 255), kStick = rgba(150, 160, 190, 120),
                         kKnob = rgba(235, 240, 252, 210), kKnobDown = rgba(255, 240, 200, 240);
 constexpr std::uint32_t kCross = rgba(92, 140, 236, 190), kCircle = rgba(232, 84, 96, 190), kSquare = rgba(214, 112, 200, 190),
-                        kTriangle = rgba(82, 196, 150, 190);
+                        kTriangle = rgba(82, 196, 150, 190), kStickClick = rgba(120, 126, 150, 190);
 
 // one pixel of the picture; the picture is straight alpha, so a source over an empty pixel is just the source
 void put(quickmenu::Picture &p, int x, int y, std::uint32_t color) {
@@ -78,56 +78,88 @@ void label(quickmenu::Picture &p, int x, int y, int w, int h, const std::string 
 }  // namespace
 
 Layout layout(int width, int height) {
+    // The positions and sizes are those of the default landscape layout of ARMSX2 (GPL-3.0), TouchLayout.default() in
+    // platforms/android/app/src/main/java/com/armsx2/ui/touch/TouchControls.kt: the positions are the centres as fractions of
+    // the screen, the sizes are diameters in dp. A dp here is height / 411 pixels (a landscape phone is about 411 dp high).
     Layout l;
     l.width = width;
     l.height = height;
     if (width <= 0 || height <= 0) return l;
-    const auto X = [&](double f) { return static_cast<int>(std::lround(f * width)); };
-    const auto Y = [&](double f) { return static_cast<int>(std::lround(f * height)); };
-    // the face buttons are circles of diameter d; the D-pad arms are squares of side a. Both come from the screen's height.
-    const int d = std::clamp(Y(0.13), 56, 180);
-    const int a = d * 4 / 5;
-    // top corners: the shoulders. The Back key of the phone opens the quick menu (window.cpp), so no button of the pad does:
-    // a touch that lands on the top of the screen cannot open the menu by mistake.
-    const int shoulder_w = std::clamp(X(0.14), 110, 320), shoulder_h = std::clamp(Y(0.10), 44, 120);
-    l.items.push_back({L2, X(0.02), Y(0.03), shoulder_w, shoulder_h, "L2"});
-    l.items.push_back({L1, X(0.02), Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "L1"});
-    l.items.push_back({R2, width - X(0.02) - shoulder_w, Y(0.03), shoulder_w, shoulder_h, "R2"});
-    l.items.push_back({R1, width - X(0.02) - shoulder_w, Y(0.03) + shoulder_h + 10, shoulder_w, shoulder_h, "R1"});
-    // bottom middle, between the two thumbs, as on a pad: Select and Start
-    const int pill_w = std::clamp(X(0.07), 90, 200), pill_h = std::clamp(Y(0.065), 34, 80);
-    l.items.push_back({Select, X(0.5) - pill_w - 12, Y(0.90), pill_w, pill_h, "Выбор"});
-    l.items.push_back({Start, X(0.5) + 12, Y(0.90), pill_w, pill_h, "Старт"});
-    // the left thumb: the D-pad above the left stick
-    const int dx = X(0.14), dy = Y(0.52);
-    l.items.push_back({Up, dx - a / 2, dy - a - a / 2, a, a, "\u2191"});
-    l.items.push_back({Down, dx - a / 2, dy + a / 2, a, a, "\u2193"});
-    l.items.push_back({Left, dx - a - a / 2, dy - a / 2, a, a, "\u2190"});
-    l.items.push_back({Right, dx + a / 2, dy - a / 2, a, a, "\u2192"});
-    // the right thumb: the four face buttons, triangle on top, cross below, square left, circle right
-    const int fx = X(0.86), fy = Y(0.52), off = d * 3 / 4;  // neighbours must not overlap: centres d * 0.75 * sqrt 2 apart
-    l.items.push_back({Triangle, fx - d / 2, fy - off - d / 2, d, d, "\u25B3"});
-    l.items.push_back({Cross, fx - d / 2, fy + off - d / 2, d, d, "\u2715"});
-    l.items.push_back({Square, fx - off - d / 2, fy - d / 2, d, d, "\u25A1"});
-    l.items.push_back({Circle, fx + off - d / 2, fy - d / 2, d, d, "\u25CB"});
-    // the sticks: each under its thumb's buttons
-    const int stick_radius = std::clamp(Y(0.10), 40, 120);
-    l.left = {X(0.26), Y(0.84), stick_radius};
-    l.right = {X(0.74), Y(0.84), stick_radius};
+    const double dp = height / 411.0;
+    const auto cx_of = [&](double f) { return std::lround(f * width); };
+    const auto cy_of = [&](double f) { return std::lround(f * height); };
+    const auto px = [&](double size_dp) { return static_cast<int>(std::lround(size_dp * dp)); };
+    // a square of side d centred on (cx, cy): buttons are circles of this diameter, the shape the hit test uses
+    const auto square = [&](Id id, double fx, double fy, double size_dp, const char *label) {
+        const int d = px(size_dp), x = static_cast<int>(cx_of(fx)), y = static_cast<int>(cy_of(fy));
+        l.items.push_back({id, x - d / 2, y - d / 2, d, d, label});
+    };
+    // shoulders: left column and right column, L2 / R2 above L1 / R1
+    square(L2, 0.08, 0.10, 56, "L2");
+    square(L1, 0.08, 0.23, 56, "L1");
+    square(R2, 0.92, 0.10, 56, "R2");
+    square(R1, 0.92, 0.23, 56, "R1");
+    // the menu (ARMSX2's pause button) in the top right corner; the Back key of the phone opens the quick menu too
+    square(Menu, 0.83, 0.055, 48, "Меню");
+    // Select and Start at the bottom middle
+    square(Select, 0.45, 0.92, 48, "Выбор");
+    square(Start, 0.55, 0.92, 48, "Старт");
+    // the D-pad: a cross whose arms are halves of its box (150 dp), each arm touching the centre
+    {
+        const double box = 150 * dp, arm = box / 2;
+        const int cx = static_cast<int>(cx_of(0.10)), cy = static_cast<int>(cy_of(0.55)), a = static_cast<int>(std::lround(arm));
+        l.items.push_back({Up, cx - a / 2, cy - a, a, a, "\u2191"});
+        l.items.push_back({Down, cx - a / 2, cy, a, a, "\u2193"});
+        l.items.push_back({Left, cx - a, cy - a / 2, a, a, "\u2190"});
+        l.items.push_back({Right, cx, cy - a / 2, a, a, "\u2192"});
+        l.dpad_cx = cx;
+        l.dpad_cy = cy;
+        l.dpad_half = a;
+    }
+    // the face buttons: triangle top, square left, circle right, cross below
+    square(Triangle, 0.86, 0.45, 58, "\u25B3");
+    square(Square, 0.80, 0.55, 58, "\u25A1");
+    square(Circle, 0.92, 0.55, 58, "\u25CB");
+    square(Cross, 0.86, 0.65, 58, "\u2715");
+    // the sticks (130 dp), and their clicks L3 / R3 at the outer lower corners of them
+    const int stick_radius = static_cast<int>(std::lround(65 * dp));
+    l.left = {static_cast<int>(cx_of(0.28)), static_cast<int>(cy_of(0.80)), stick_radius};
+    l.right = {static_cast<int>(cx_of(0.72)), static_cast<int>(cy_of(0.80)), stick_radius};
+    square(L3, 0.18, 0.93, 42, "L3");
+    square(R3, 0.82, 0.93, 42, "R3");
     return l;
+}
+
+// The D-pad as ARMSX2 has it (its dpadStateAt): the directions a touch at (dx, dy) from the centre presses. A small middle
+// registers nothing; outside it, the axis that is at least 0.55 of the other one counts too, so a press near a diagonal presses both.
+std::uint32_t dpad_bits(double dx, double dy, double half) {
+    if (std::hypot(dx, dy) < half * 0.08) return 0;
+    const double ax = std::abs(dx), ay = std::abs(dy);
+    const bool keep_x = ax >= ay * 0.55, keep_y = ay >= ax * 0.55;
+    std::uint32_t bits = 0;
+    if (keep_y && dy < 0) bits |= 1u << Up;
+    if (keep_y && dy > 0) bits |= 1u << Down;
+    if (keep_x && dx < 0) bits |= 1u << Left;
+    if (keep_x && dx > 0) bits |= 1u << Right;
+    return bits;
 }
 
 State evaluate(const Layout &layout, const std::vector<Finger> &fingers) {
     State st;
     for (const Finger &f : fingers) {
         for (const Item &item : layout.items) {
+            if (item.id == Up || item.id == Down || item.id == Left || item.id == Right) continue;  // the D-pad below
             const int pad = 6;  // a touch a little outside a square still presses it
             if (f.x >= item.x - pad && f.x < item.x + item.w + pad && f.y >= item.y - pad && f.y < item.y + item.h + pad) st.pressed |= 1u << item.id;
+        }
+        if (layout.dpad_half > 0) {
+            const double dx = f.x - layout.dpad_cx, dy = f.y - layout.dpad_cy;
+            if (std::abs(dx) <= layout.dpad_half && std::abs(dy) <= layout.dpad_half) st.pressed |= dpad_bits(dx, dy, layout.dpad_half);
         }
         const auto push = [&](const Stick &stick, bool &active, int &sx, int &sy) {
             if (active) return;
             const double dx = f.x - stick.cx, dy = f.y - stick.cy;
-            const double zone = stick.radius * 1.6;
+            const double zone = stick.radius * 1.15;
             if (dx * dx + dy * dy > zone * zone) return;
             active = true;
             const double len = std::sqrt(dx * dx + dy * dy);
@@ -151,11 +183,11 @@ void draw(const Layout &layout, const State &state, quickmenu::Picture &out) {
     const int corner = std::max(8, layout.height / 40);
     for (const Item &item : layout.items) {
         const bool down = state.pressed & (1u << item.id);
-        const bool face = item.id == Cross || item.id == Circle || item.id == Square || item.id == Triangle;
+        const bool face = item.id == Cross || item.id == Circle || item.id == Square || item.id == Triangle || item.id == L3 || item.id == R3;
         const bool shoulder = item.id == L1 || item.id == L2 || item.id == R1 || item.id == R2;
         const bool pill = item.id == Select || item.id == Start || item.id == Menu;
         if (face) {
-            const std::uint32_t colour = item.id == Cross ? kCross : item.id == Circle ? kCircle : item.id == Square ? kSquare : kTriangle;
+            const std::uint32_t colour = item.id == Cross ? kCross : item.id == Circle ? kCircle : item.id == Square ? kSquare : item.id == Triangle ? kTriangle : kStickClick;
             const int cx = item.x + item.w / 2, cy = item.y + item.h / 2, r = item.w / 2;
             disc(out, cx, cy, r, down ? kBodyDown : colour);
             disc(out, cx, cy, r, kEdge, std::max(2, r / 14));
