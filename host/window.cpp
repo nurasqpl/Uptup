@@ -250,6 +250,15 @@ bool attach_gpu() {
         target.surface = info.info.win.window;
         break;
 #endif
+#if defined(SDL_VIDEO_DRIVER_ANDROID)
+    // The Android window (SDL2 2.32.10: info.info.android.window). Before this case the switch fell to default and the
+    // WebGPU surface was never created on the phone.
+    case SDL_SYSWM_ANDROID:
+        target.kind = ps2::WindowTarget::Android;
+        target.surface = info.info.android.window;
+        if (!target.surface) return false;
+        break;
+#endif
     default: return false;
     }
     const bool attached = ps2::attach_window(target);

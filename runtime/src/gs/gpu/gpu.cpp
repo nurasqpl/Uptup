@@ -5828,6 +5828,13 @@ bool attach_surface(const SurfaceTarget &target) {
     WGPUSurfaceSourceMetalLayer metal = WGPU_SURFACE_SOURCE_METAL_LAYER_INIT;
     metal.layer = target.surface;
     sd.nextInChain = &metal.chain;
+#elif defined(__ANDROID__)
+    // Android (SDL2's ANativeWindow): without this branch attach_surface returned false, so every frame went through the SDL
+    // software path (a CPU copy of the whole picture per frame). Checked against webgpu-headers' WGPUSurfaceSourceAndroidNativeWindow.
+    WGPUSurfaceSourceAndroidNativeWindow android = WGPU_SURFACE_SOURCE_ANDROID_NATIVE_WINDOW_INIT;
+    if (target.kind != SurfaceTarget::Android || !target.surface) return false;
+    android.window = target.surface;
+    sd.nextInChain = &android.chain;
 #else
     WGPUSurfaceSourceXlibWindow xlib = WGPU_SURFACE_SOURCE_XLIB_WINDOW_INIT;
     WGPUSurfaceSourceWaylandSurface wayland = WGPU_SURFACE_SOURCE_WAYLAND_SURFACE_INIT;

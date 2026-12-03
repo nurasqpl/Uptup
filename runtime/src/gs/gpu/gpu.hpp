@@ -16,7 +16,7 @@ struct DisplaySource {
 };
 
 struct SurfaceTarget {
-    enum Kind { X11, Wayland, Canvas, Win32, Metal } kind;
+    enum Kind { X11, Wayland, Canvas, Win32, Metal, Android } kind;   // same order as ps2::WindowTarget::Kind (gs::attach_window casts)
     void *display;
     std::uint64_t window;
     void *surface;
