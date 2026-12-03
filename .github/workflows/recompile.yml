@@ -40,6 +40,10 @@ on:
         description: 'Also build an Android APK (arm64, scripts/android.sh) from the generated code'
         type: boolean
         default: false
+      android_gpu:
+        description: 'Android APK only: build the GS GPU path (wgpu-native for Android) and draw on the phone graphics chip by default. Off = software drawing.'
+        type: boolean
+        default: false
       resume_from_artifact:
         description: 'Artifact name with saved state (optional); empty means the newest ps2-state-<game>-*'
         required: false
@@ -339,6 +343,7 @@ jobs:
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
         env:
           PS2_JOBS: '4'
+          PS2_ANDROID_GPU: ${{ inputs.android_gpu == true && 'ON' || 'OFF' }}
         run: |
           # The runner has no Android SDK at its usual path, so this step installs what the build needs into its own folder: the
           # command-line tools from dl.google.com, then platform 34, build-tools 34.0.0 and the NDK. Everything writes to one log; a
