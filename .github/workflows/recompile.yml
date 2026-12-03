@@ -180,6 +180,23 @@ jobs:
           key: recomp-state-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: recomp-state-${{ env.GAME_NAME }}-
 
+      # The VU programs the phone met without a compiled version (seeds/README.md). Copied after the
+      # restore, so they are in the folders port.sh runs vurecomp on; a file that is already there is kept.
+      - name: Add the VU programs from seeds
+        run: |
+          set -euo pipefail
+          for unit in vu0 vu1; do
+            src="seeds/$GAME_NAME/$unit"
+            [ -d "$src" ] || continue
+            mkdir -p "games/$GAME_NAME/$unit"
+            for f in "$src"/*.bin; do
+              [ -e "$f" ] || continue
+              dst="games/$GAME_NAME/$unit/$(basename "$f")"
+              [ -e "$dst" ] || cp "$f" "$dst"
+            done
+            echo "$unit: $(ls "games/$GAME_NAME/$unit" | wc -l) programs"
+          done
+
       - name: Download the disc image
         id: download
         run: |
