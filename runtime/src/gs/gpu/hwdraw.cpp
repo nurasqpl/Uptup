@@ -4699,7 +4699,12 @@ bool live_init(Context &ctx) {
     g_indep_pix = 0;
     g_stamp_scalar = os::env("PS2_GPU_HW_STAMP") == "scalar";
     if (!g_pool) {  // helper threads for the independence check
+#if defined(__ANDROID__)
+        // a phone's cores are all for the game: half of them check (8 cores: 4 helpers; the old share was 2)
+        unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(std::thread::hardware_concurrency() / 2u, 2u, 6u) : 0u;
+#else
         unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(std::thread::hardware_concurrency() / 4u, 2u, 4u) : 0u;  // 2 on a 4-thread laptop, 4 on a 16-thread PC
+#endif
         if (const std::string t = os::env("PS2_HW_CHECK_THREADS"); !t.empty()) n = static_cast<unsigned>(std::atoi(t.c_str()));
         if (n) g_pool = new CheckPool(), g_pool->start(n);
     }
