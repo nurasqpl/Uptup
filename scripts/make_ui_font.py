@@ -18,10 +18,10 @@ out = [
     "#include \"ui_text.hpp\"",
     "",
     "namespace ui_text {",
-    "const unsigned char kFontData[] = {",
+    "extern const unsigned char kFontData[] = {",
     *lines,
     "};",
-    f"const unsigned int kFontSize = {len(data)};",
+    f"extern const unsigned int kFontSize = {len(data)};",
     "}  // namespace ui_text",
     "",
 ]
