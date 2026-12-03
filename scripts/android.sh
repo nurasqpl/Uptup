@@ -50,6 +50,13 @@ cp "$sdl_dir"/android-project/app/src/main/java/org/libsdl/app/*.java "$app/src/
 cp -R "$sdl_dir/android-project/app/src/main/res/." "$app/src/main/res/"
 
 cd "$here/android"
-${GRADLE:-gradle} --no-daemon :app:assembleDebug
+# Maven Central answers 429 (Too Many Requests) to shared runners now and then: Gradle is run again after a pause.
+attempt=1
+until ${GRADLE:-gradle} --no-daemon :app:assembleDebug; do
+    attempt=$((attempt + 1))
+    if [ "$attempt" -gt 4 ]; then echo "Gradle failed $((attempt - 1)) times" >&2; exit 1; fi
+    echo "Gradle failed: trying again in $((60 * (attempt - 1))) s (attempt $attempt)" >&2
+    sleep $((60 * (attempt - 1)))
+done
 cp "$app/build/outputs/apk/debug/app-debug.apk" "$build/ps2-$game.apk"
 echo "APK: $build/ps2-$game.apk"
