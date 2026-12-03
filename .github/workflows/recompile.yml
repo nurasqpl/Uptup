@@ -314,7 +314,19 @@ jobs:
           [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" "platforms;android-34" "build-tools;34.0.0"
-          sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
+          # The whole output goes to a log. A failure is also written as annotations (the lines that name the error, then the
+          # end of the log): the run's logs cannot be fetched from outside GitHub, the annotations can.
+          mkdir -p "build/android-$GAME_NAME"
+          set +e
+          sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME" > "build/android-$GAME_NAME/build.log" 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            grep -n -i -E "error|undefined|fail|wrong|not found" "build/android-$GAME_NAME/build.log" | head -40 | cut -c1-600 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -120 "build/android-$GAME_NAME/build.log" | cut -c1-600 | while IFS= read -r line; do echo "::notice::$line"; done
+            exit "$code"
+          fi
+          tail -3 "build/android-$GAME_NAME/build.log"
 
       - name: Upload the APK
         if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}

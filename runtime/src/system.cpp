@@ -1245,7 +1245,9 @@ bool present_frame() { return gs::present(); }
 void read_switches() {
     kernel::g_trace_irq = std::getenv("PS2_TRACE_INTC") != nullptr;  // PS2_TRACE_INTC=1: the interrupt trace
     read_dispatch_switches();                                          // PS2_INTERP_RANGE
-    gs::gpu::hw::read_switches();                                      // PS2_GPU_HW_MEMLOG
+#ifdef PS2_GPU
+    gs::gpu::hw::read_switches();                                      // PS2_GPU_HW_MEMLOG (the card path exists only with PS2_GPU)
+#endif
 }
 void init_graphics() { gs::init(); }
 void start_render_thread() { gs::start_thread(); }
