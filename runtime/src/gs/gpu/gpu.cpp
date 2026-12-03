@@ -5946,6 +5946,7 @@ bool attach_surface(const SurfaceTarget &target) {
     rd.vertex.module = module;
     rd.vertex.entryPoint = view("vs");
     rd.fragment = &fragment;
+    if (g_blit) wgpuRenderPipelineRelease(g_blit);   // made again for a new surface (Android: the window changed)
     g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
     wgpuShaderModuleRelease(module);
     if (const std::string path = os::env("PS2_BLIT_CHECK"); !path.empty() && !g_blit_ref) {
@@ -5977,6 +5978,7 @@ bool attach_surface(const SurfaceTarget &target) {
     bd.layout = g_blit_layout;
     bd.entryCount = 2;
     bd.entries = be;
+    if (g_blit_group) wgpuBindGroupRelease(g_blit_group);
     g_blit_group = wgpuDeviceCreateBindGroup(g_device, &bd);
     return g_blit != nullptr;
 }
@@ -6206,6 +6208,19 @@ struct SamePicture {
 };
 SamePicture g_same;
 constexpr unsigned kMaxSkipped = 30;
+
+// Android: the window's ANativeWindow changes when the app comes back from the background (SDL releases the old one and takes a new one).
+// The old surface would present to a window that is no longer the game's, so it is taken down here, its swap chain first; the caller
+// attaches the new window (attach_surface), and the picture is shown again, not skipped as unchanged.
+void detach_surface() {
+    if (!g_surface) return;
+    post::drain();  // no present on the old swap chain may be in flight
+    wgpuSurfaceUnconfigure(g_surface);
+    wgpuSurfaceRelease(g_surface);
+    g_surface = nullptr;
+    g_same.valid = false;
+}
+
 constexpr bool kSkipSamePictures = true;  // on: charger runs in Best performance, 3 pairs each, were faster in front and never slower elsewhere; PS2_PRESENT_SKIP=0 turns it off
 
 std::uint64_t picture_work() {  // everything given to the chip that is not the display step itself

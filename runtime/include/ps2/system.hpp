@@ -145,6 +145,7 @@ struct WindowTarget {
 // Lets the WebGPU renderer present straight to a window or canvas instead of handing frames back.
 bool attach_window(const WindowTarget &target);
 void resize_window(std::uint32_t width, std::uint32_t height);
+void detach_window();   // Android: the window went away (background); attach_window again for the new one
 bool present_frame();
 void init_graphics();
 void start_render_thread();

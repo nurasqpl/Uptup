@@ -13,6 +13,9 @@
 #endif
 #include <SDL.h>
 #include <SDL_syswm.h>
+#if defined(__ANDROID__)
+#include <android/native_window.h>
+#endif
 #ifdef __APPLE__
 #include <SDL_metal.h>
 #include <mach/mach.h>
@@ -210,6 +213,12 @@ void destroy_metal_view() {
 }
 #endif
 
+#if defined(__ANDROID__)
+// The ANativeWindow the GPU surface was made for (see follow_android_window()). The app holds its own reference to it
+// (ANativeWindow_acquire), so SDL releasing its reference when the phone's surface goes cannot free the window under the surface.
+void *g_android_window = nullptr;
+#endif
+
 bool attach_gpu() {
     if (std::getenv("PS2_SDL_RENDERER")) return false;
     SDL_SysWMinfo info;
@@ -265,8 +274,54 @@ bool attach_gpu() {
 #ifdef __APPLE__
     if (!attached) destroy_metal_view();
 #endif
+#if defined(__ANDROID__)
+    if (attached) {
+        ANativeWindow_acquire(static_cast<ANativeWindow *>(target.surface));
+        g_android_window = target.surface;
+    }
+#endif
     return attached;
 }
+
+#if defined(__ANDROID__)
+// Android: SDL releases the phone's window when the app goes to the background and takes a new one when it comes back, so the GPU
+// surface made for the old one must be taken down and made again for the new one (a surface on a window that is gone shows nothing,
+// and presenting to it can fail inside the GPU driver). This runs on the window thread, the thread that presents. While there is no
+// window, the surface stays down and presenting does nothing (gs::present checks the surface).
+void follow_android_window() {
+    if (!g_gpu_present || !g_window) return;
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(g_window, &info) || info.subsystem != SDL_SYSWM_ANDROID) return;
+    void *now = info.info.android.window;
+    if (now == g_android_window) return;
+    ps2::detach_window();   // the swap chain and the surface first: they use the window
+    if (g_android_window) ANativeWindow_release(static_cast<ANativeWindow *>(g_android_window));
+    g_android_window = nullptr;
+    if (!now) return;
+    static auto retry_at = std::chrono::steady_clock::time_point{};
+    if (std::chrono::steady_clock::now() < retry_at) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(g_window, &w, &h);
+    ps2::WindowTarget target;
+    target.kind = ps2::WindowTarget::Android;
+    target.surface = now;
+    target.width = static_cast<std::uint32_t>(w);
+    target.height = static_cast<std::uint32_t>(h);
+    if (ps2::attach_window(target)) {
+        ANativeWindow_acquire(static_cast<ANativeWindow *>(now));
+        g_android_window = now;
+        std::fprintf(stderr, "[window] the GPU surface is made again for the window (%dx%d)\n", w, h);
+        return;
+    }
+    retry_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+    static bool said = false;
+    if (!said) {
+        said = true;
+        std::fprintf(stderr, "[window] the GPU surface for the new window failed: trying again every 0.5 s\n");
+    }
+}
+#endif
 
 // A controller's stick, stretched from the pad's round gate to the console's square one (host/stick_map.hpp). An axis the keyboard
 // or the mouse already pushed (not 0x80) is left alone; the keyboard's own diagonal is shorter on purpose (push_stick).
@@ -2539,6 +2594,9 @@ int run_window(const std::function<int()> &emulate) {
         } else {
             poll();
         }
+#if defined(__ANDROID__)
+        follow_android_window();
+#endif
         window_stage("drawing the pictures of the emulation (render_pending)");
         if (!waits().on) {
             if (ps2::render_pending(g_gpu_present, g_gpu_present ? none : copy, show_speed, 8.0) == ps2::Rendered::idle) {

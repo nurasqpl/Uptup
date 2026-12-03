@@ -53,6 +53,7 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
 bool attach_surface(const SurfaceTarget &target);
 void resize_surface(std::uint32_t width, std::uint32_t height);
 bool has_surface();
+void detach_surface();
 bool present(const DisplaySource &src);
 std::uint32_t scale();
 void set_scale(std::uint32_t s);

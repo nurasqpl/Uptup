@@ -1758,6 +1758,12 @@ void resize_window(std::uint32_t width, std::uint32_t height) {
 #endif
 }
 
+void detach_window() {
+#ifdef PS2_GPU
+    gpu::detach_surface();
+#endif
+}
+
 double gpu_busy_ms() {
 #ifdef PS2_GPU
     return gpu::busy_ms();
