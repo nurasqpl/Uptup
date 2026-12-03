@@ -37,7 +37,7 @@ fi
 build="$here/build/android-$game"
 cmake -S "$here" -B "$build" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE=Release \
     -DPS2_GENERATED="$here/generated/$game" -DPS2_SDL_SOURCE="$sdl_dir"
 # -k 0: every file is built, so all the compile errors of a run come out together
