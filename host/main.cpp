@@ -1064,6 +1064,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
     // and the window thread's own time per kind of message and per picture (PS2_HITCH_LOG, docs of hitch.hpp): the slow pictures
     // of a run show which message takes the time (the speed test of the app found pictures of 6 s with the window thread at 100 %)
     if (ps2::os::env("PS2_HITCH_LOG").empty()) ps2::os::set_env("PS2_HITCH_LOG", "1");
+    // and every read-back of the graphics memory (a GS transfer that goes from the picture to the game, TRXDIR 1) that waits for the
+    // graphics chip more than 10 ms: how many bytes and how long (gpu.cpp: read_back; gs.cpp: download_source). Suspected cause of the
+    // GIF bursts of the speed test (not yet shown): each read-back waits for the whole queue of the chip.
+    if (ps2::os::env("PS2_READBACK_LOG").empty()) ps2::os::set_env("PS2_READBACK_LOG", "1");
     // The app has no file picker: the disc and the game folder must be in the folder above. Without them the runner stopped with a
     // line in the log and the app closed at once, which looked like a crash. Now the player gets a message with the folder and the
     // names that are missing.
