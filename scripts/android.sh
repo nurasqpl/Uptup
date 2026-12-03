@@ -40,7 +40,8 @@ cmake -S "$here" -B "$build" -G Ninja \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
     -DCMAKE_BUILD_TYPE=Release \
     -DPS2_GENERATED="$here/generated/$game" -DPS2_SDL_SOURCE="$sdl_dir"
-ninja -C "$build" ${PS2_JOBS:+-j$PS2_JOBS} main
+# -k 0: every file is built, so all the compile errors of a run come out together
+ninja -k 0 -C "$build" ${PS2_JOBS:+-j$PS2_JOBS} main
 
 app="$here/android/app"
 mkdir -p "$app/src/main/jniLibs/arm64-v8a" "$app/src/main/java/org/libsdl/app" "$app/src/main/res"
