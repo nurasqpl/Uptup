@@ -44,6 +44,11 @@
 // hwdraw_sync.wgsl (shaders), hwcache.cpp (texture bookkeeping and the decoded-texture cache), hwstat.cpp (counting only), and the hooks in gpu.cpp (calls to hw:: and
 // hwcache:: functions, each behind a test of the switch).
 // ============================================================================================================================================================
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include "hwdraw.hpp"
 #ifndef __EMSCRIPTEN__
 
@@ -965,6 +970,10 @@ struct CheckPool {
     void start(unsigned n) {
         for (unsigned i = 0; i < n; ++i)
             workers.emplace_back([this] {
+#if defined(__linux__)
+                // Linux sets the nice value per thread: this thread (its TID) goes below the game's threads
+                setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
+#endif
                 for (;;) {
                     std::shared_ptr<CheckJob> j;
                     {
@@ -4700,8 +4709,9 @@ bool live_init(Context &ctx) {
     g_stamp_scalar = os::env("PS2_GPU_HW_STAMP") == "scalar";
     if (!g_pool) {  // helper threads for the independence check
 #if defined(__ANDROID__)
-        // a phone's cores are all for the game: half of them check (8 cores: 4 helpers; the old share was 2)
-        unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(std::thread::hardware_concurrency() / 2u, 2u, 6u) : 0u;
+        // a phone: every core is checking, the helpers at the lowest priority that does not starve the game (nice 10, as ARMSX2
+        // gives its background workers), so the emulation and the vector units win the cores they need
+        unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::max(std::thread::hardware_concurrency(), 2u) : 0u;
 #else
         unsigned n = os::env("PS2_ONE_THREAD").empty() ? std::clamp(std::thread::hardware_concurrency() / 4u, 2u, 4u) : 0u;  // 2 on a 4-thread laptop, 4 on a 16-thread PC
 #endif
