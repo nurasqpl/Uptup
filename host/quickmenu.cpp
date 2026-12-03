@@ -377,6 +377,19 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
     c.text((pad + bar_pad) * s, y, s, kHint, kDim);
 }
 
+void Menu::draw_stats(int window_width, int window_height, const std::string &text, Picture &out) {
+    const int pad = 3;
+    const int units_w = 2 * pad + static_cast<int>(text.size()) * 6, units_h = 2 * pad + 8;
+    const int s = std::clamp(std::min(window_height / 240, window_width * 9 / 10 / units_w), 1, 4);
+    out.width = units_w * s;
+    out.height = units_h * s;
+    out.x = 2 * s;
+    out.y = 2 * s;
+    out.rgba.assign(static_cast<std::size_t>(out.width) * out.height, kPanel);
+    Canvas c{out};
+    c.text(pad * s, pad * s, s, text, kText);
+}
+
 void Menu::draw_note(int window_width, int window_height, const std::string &text, Picture &out) {
     const int pad = 5;
     const int units_w = 2 * pad + static_cast<int>(text.size()) * 6, units_h = 2 * pad + 8;

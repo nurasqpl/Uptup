@@ -1054,6 +1054,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char **
         return 1;
     }
     const std::string dir = external;
+    // the frame counter is on in the app (the phone has no title bar to show it); PS2_FPS=0 in the environment turns it off
+    if (ps2::os::env("PS2_FPS").empty()) ps2::os::set_env("PS2_FPS", "1");
     // The app has no file picker: the disc and the game folder must be in the folder above. Without them the runner stopped with a
     // line in the log and the app closed at once, which looked like a crash. Now the player gets a message with the folder and the
     // names that are missing.

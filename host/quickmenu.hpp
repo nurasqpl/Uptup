@@ -62,6 +62,8 @@ public:
     void draw(int window_width, int window_height, const Values &values, Picture &out);
     // A small panel with one line of text at the top of the window (for a few seconds after the menu is closed: "Saved", "Loaded")
     static void draw_note(int window_width, int window_height, const std::string &text, Picture &out);
+    // The frame counter (PS2_FPS): a small panel in the top left corner with one line of numbers
+    static void draw_stats(int window_width, int window_height, const std::string &text, Picture &out);
 
 private:
     bool open_ = false;

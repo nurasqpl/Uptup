@@ -149,6 +149,14 @@ bool g_menu_redraw = false;  // show the picture again: the panel changed while 
 quickmenu::Picture g_menu_picture;
 SDL_Texture *g_menu_texture = nullptr;  // the panel for the SDL renderer (PS2_SDL_RENDERER=1)
 int g_menu_texture_w = 0, g_menu_texture_h = 0;
+// The frame counter on the picture (PS2_FPS=1; the Android app turns it on): the title bar has no room on a phone. Its text changes once a second.
+bool g_show_fps = false;
+std::string g_fps_text;
+bool g_fps_dirty = false;
+quickmenu::Picture g_fps_picture;
+SDL_Texture *g_fps_texture = nullptr;
+int g_fps_texture_w = 0, g_fps_texture_h = 0;
+int g_fps_window_w = 0, g_fps_window_h = 0;
 Uint32 g_menu_opened_ticks = 0;
 bool g_block_input[2] = {};
 int g_stick_step[2] = {};  // the left stick moving the highlight: -1 up, 1 down, 0 near the middle
@@ -948,6 +956,34 @@ void draw_menu_sdl() {
     if (lw && lh) SDL_RenderSetLogicalSize(g_renderer, lw, lh);
 }
 
+// the frame counter for the SDL renderer: a panel in the top left corner, in pixels of the output, drawn after the game's picture
+void draw_fps_sdl() {
+    if (!g_show_fps || g_fps_text.empty() || !g_renderer) return;
+    int w = 0, h = 0;
+    if (SDL_GetRendererOutputSize(g_renderer, &w, &h) != 0 || w <= 0 || h <= 0) return;
+    if (g_fps_dirty || w != g_fps_window_w || h != g_fps_window_h) {
+        quickmenu::Menu::draw_stats(w, h, g_fps_text, g_fps_picture);
+        g_fps_window_w = w;
+        g_fps_window_h = h;
+        g_fps_dirty = false;
+        if (!g_fps_texture || g_fps_texture_w != g_fps_picture.width || g_fps_texture_h != g_fps_picture.height) {
+            if (g_fps_texture) SDL_DestroyTexture(g_fps_texture);
+            g_fps_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, g_fps_picture.width, g_fps_picture.height);
+            if (g_fps_texture) SDL_SetTextureBlendMode(g_fps_texture, SDL_BLENDMODE_BLEND);
+            g_fps_texture_w = g_fps_picture.width;
+            g_fps_texture_h = g_fps_picture.height;
+        }
+        if (g_fps_texture) SDL_UpdateTexture(g_fps_texture, nullptr, g_fps_picture.rgba.data(), g_fps_picture.width * 4);
+    }
+    if (!g_fps_texture) return;
+    int lw = 0, lh = 0;
+    SDL_RenderGetLogicalSize(g_renderer, &lw, &lh);
+    SDL_RenderSetLogicalSize(g_renderer, 0, 0);
+    const SDL_Rect place{g_fps_picture.x, g_fps_picture.y, g_fps_picture.width, g_fps_picture.height};
+    SDL_RenderCopy(g_renderer, g_fps_texture, nullptr, &place);
+    if (lw && lh) SDL_RenderSetLogicalSize(g_renderer, lw, lh);
+}
+
 // the last picture once more, with the panel as it is now: the game sends no new ones while it waits
 void menu_show_again() {
     g_menu_redraw = false;
@@ -961,6 +997,7 @@ void menu_show_again() {
     SDL_RenderClear(g_renderer);
     SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
     draw_menu_sdl();
+    draw_fps_sdl();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -1377,6 +1414,7 @@ void show_pixels(const std::uint32_t *rgba, std::uint32_t w, std::uint32_t h) {
     SDL_RenderClear(g_renderer);
     SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
     draw_menu_sdl();
+    draw_fps_sdl();
     SDL_RenderPresent(g_renderer);
 }
 
@@ -1547,6 +1585,13 @@ void show_speed() {
                   (cpu - cpu_start) / seconds * 100.0, (gpu - gpu_start) / (seconds * 10.0), resident_mb(), queued, stretched);
     g_speed_title = title;
     refresh_title();
+    if (g_show_fps) {
+        char line[96];
+        std::snprintf(line, sizeof line, "%.1f fps  CPU %.0f%%  audio %.0f ms%s", static_cast<double>(frames) / seconds,
+                      (cpu - cpu_start) / seconds * 100.0, queued, stretched);
+        g_fps_text = line;
+        g_fps_dirty = true;
+    }
     start = now;
     frames = 0;
     cpu_start = cpu;
@@ -1879,6 +1924,7 @@ bool open_window(bool fullscreen) {
     if (!std::getenv("PS2_SDL_RENDERER")) flags |= SDL_WINDOW_METAL;
 #endif
     g_game_title = ps2::os::env("PS2_WINDOW_TITLE");
+    g_show_fps = ps2::os::env("PS2_FPS") == "1" || ps2::os::env("PS2_FPS") == "on";
     const std::string initial_title = g_game_title.empty() ? g_speed_title : g_game_title + "   |   " + g_speed_title;
     g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
     if (!g_window) {
