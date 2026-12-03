@@ -337,10 +337,13 @@ jobs:
           code=$?
           set -e
           if [ "$code" -ne 0 ]; then
-            # One annotation holds the end of the log: the lines of an annotation are not all shown, and this keeps them together.
-            # Workflow-command escapes: % \r \n in the message become %25 %0D %0A.
-            end_of_log=$(tail -n 70 "$log" | cut -c1-300 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g')
-            echo "::error::exit $code; end of build.log:%0A$end_of_log"
+            # The run's logs cannot be read from outside GitHub, so the failure goes into annotations. A message is cut at about 4 KB,
+            # so the lines that name the failure come first, then the end of the log in parts of 3000 bytes.
+            escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+            { grep -n -E "FAILED|error:|undefined reference|No space|Killed|signal" "$log" | head -n 30; echo "--- end of build.log:"; tail -n 150 "$log"; } | cut -c1-240 > "$log.report"
+            rm -f "$log.part."*
+            split -C 3000 "$log.report" "$log.part."
+            for part in "$log.part."*; do echo "::error::build.log: $(escape < "$part")"; done
             exit "$code"
           fi
           tail -3 "$log"
