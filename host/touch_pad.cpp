@@ -104,7 +104,7 @@ Layout layout(int width, int height) {
     l.items.push_back({Left, dx - a - a / 2, dy - a / 2, a, a, "\u2190"});
     l.items.push_back({Right, dx + a / 2, dy - a / 2, a, a, "\u2192"});
     // the face buttons, right middle: triangle on top, cross below, square left, circle right
-    const int fx = X(0.87), fy = Y(0.46), off = d * 6 / 10;
+    const int fx = X(0.86), fy = Y(0.46), off = d * 3 / 4;  // neighbours must not overlap: centres d * 0.75 * sqrt 2 apart
     l.items.push_back({Triangle, fx - d / 2, fy - off - d / 2, d, d, "\u25B3"});
     l.items.push_back({Cross, fx - d / 2, fy + off - d / 2, d, d, "\u2715"});
     l.items.push_back({Square, fx - off - d / 2, fy - d / 2, d, d, "\u25A1"});
