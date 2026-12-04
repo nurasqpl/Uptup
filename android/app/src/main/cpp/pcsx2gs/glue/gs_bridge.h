@@ -1,0 +1,62 @@
+// Bridge between the port's runtime and PCSX2's GS (pcsx2_gs). The port's own interface, written for this port: it
+// carries only what the runtime needs now. Nothing here is PCSX2 code.
+//
+// Threading: every call is serialized by one mutex inside the bridge, so the GS is never entered from two threads at
+// once. Calls are made on the caller's thread, not on a dedicated GS thread. Whether that is fast enough is not
+// measured yet (see android/PORT_STATUS.md).
+#pragma once
+
+#include <cstdint>
+
+namespace pcsx2gs_bridge
+{
+
+// Privileged registers at a vsync, in the PS2 map order: PMODE, SMODE1, SMODE2, SRFSH, SYNCH1, SYNCH2, SYNCV,
+// DISPFB1, DISPLAY1, DISPFB2, DISPLAY2, EXTBUF, EXTDATA, EXTWRITE, BGCOLOR (address 0x12000000 + 0x10 * i).
+// Then CSR (0x12001000), IMR (0x12001010), BUSDIR (0x12001040), SIGLBLID (0x12001080).
+struct PrivRegs
+{
+	uint64_t regset1[15];
+	uint64_t csr;
+	uint64_t imr;
+	uint64_t busdir;
+	uint64_t siglblid;
+};
+
+struct OpenParams
+{
+	float scale;           // internal resolution multiplier (1 = native)
+	bool vsync;            // true = wait for the display (FIFO), false = no wait
+};
+
+// Folder with PCSX2's "shaders/" (must be a real file path; the APK's assets are copied here first).
+// Must be called before open().
+void set_folders(const char* resources, const char* cache);
+
+// Creates the Vulkan device and the renderer. The render window must be set first (pcsx2gs_glue_set_window); its
+// size is the window's own, not a parameter here.
+// Returns false if the GS could not be opened.
+bool open(const OpenParams& params);
+void close();
+
+// GIF data in stream order, whole qwords. A tag may continue into the next call.
+void gif(const uint8_t* data, uint32_t qwc);
+
+// End of a field: copies the registers into the GS register block, composes the image and presents it.
+void vsync(const PrivRegs& regs);
+
+void reset(bool hardware_reset);
+
+// Local -> host transfer that was started through gif(): reads the next qwc qwords into dst.
+void read_fifo(uint8_t* dst, uint32_t qwc);
+
+// Local -> host read of an area, without the transfer state. Returns the bytes written to dst.
+uint32_t read_local(uint8_t* dst, uint32_t size, uint64_t bitbltbuf, uint64_t trxpos, uint64_t trxreg);
+
+// The render window changed size or handle (Android surface recreated). Also re-creates the swap chain.
+void update_window(void* surface, uint32_t width, uint32_t height);
+
+// Internal resolution multiplier. Applies on the next frame.
+void set_scale(float scale);
+
+} // namespace pcsx2gs_bridge
