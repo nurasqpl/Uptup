@@ -14,7 +14,7 @@ Not done yet (the APK will not build until these are):
 - JNI for the 30 functions in `NativeBridge.kt` has no implementation on our side yet.
 - `scripts/android.sh` still expects the old SDL project layout (`android/app/src/main/java/org/libsdl/app`).
 - `pcsx2gs` (GS on Android) is not imported yet.
-- Touch-control layout: the overlay still uses the God Hand layout and labels. The approved ARMSX2-based layout
-  lives in `host/touch_pad.cpp` (SDL path) and is not wired into this shell yet.
+- Touch-control layout: positions and sizes follow the ARMSX2 default layout (see `PORT_SCOPE.md`, item 1).
+  Button shapes and PlayStation symbols are not changed (symbols not approved).
 
 Open questions are listed at the end of `PORT_SCOPE.md`.

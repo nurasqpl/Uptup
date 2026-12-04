@@ -139,13 +139,13 @@ class TouchControllerOverlay(context: Context) : View(context) {
         }
 
     // Stick Base Coordinates (Normalized)
-    var leftBaseNormX = 0.16f
-    var leftBaseNormY = 0.76f
-    var leftStickScale = 1.0f
+    var leftBaseNormX = 0.28f
+    var leftBaseNormY = 0.80f
+    var leftStickScale = 65f / 56f
 
-    var rightBaseNormX = 0.65f
-    var rightBaseNormY = 0.78f
-    var rightStickScale = 1.0f
+    var rightBaseNormX = 0.72f
+    var rightBaseNormY = 0.80f
+    var rightStickScale = 65f / 48f
 
     // Runtime input states
     private var buttonMask: Int = 0
@@ -203,28 +203,32 @@ class TouchControllerOverlay(context: Context) : View(context) {
     private var dragTouchStartX = 0f
     private var dragTouchStartY = 0f
 
-    // Buttons Collection
+    // Buttons collection (defaults = ARMSX2 layout, see resetToDefaultLayout)
     private val buttons = mutableListOf(
-        // Face Buttons (Right cluster)
-        VirtualButton("CROSS", "X", BTN_CROSS, 0.84f, 0.82f, 32f),
-        VirtualButton("CIRCLE", "O", BTN_CIRCLE, 0.92f, 0.70f, 32f),
-        VirtualButton("SQUARE", "□", BTN_SQUARE, 0.76f, 0.70f, 32f),
-        VirtualButton("TRIANGLE", "△", BTN_TRIANGLE, 0.84f, 0.58f, 32f),
-        // Shoulder & God Hand Triggers
-        VirtualButton("R1", "R1 (180)", BTN_R1, 0.88f, 0.22f, 30f),
-        VirtualButton("R2", "R2 (REEL)", BTN_R2, 0.76f, 0.22f, 30f),
-        VirtualButton("L1", "L1 (BACK)", BTN_L1, 0.12f, 0.22f, 30f),
-        VirtualButton("L2", "L2 (TAUNT)", BTN_L2, 0.24f, 0.22f, 30f),
-        // D-Pad
-        VirtualButton("DPAD_UP", "▲", BTN_UP, 0.14f, 0.40f, 22f),
-        VirtualButton("DPAD_DOWN", "▼", BTN_DOWN, 0.14f, 0.56f, 22f),
-        VirtualButton("DPAD_LEFT", "◀", BTN_LEFT, 0.08f, 0.48f, 22f),
-        VirtualButton("DPAD_RIGHT", "▶", BTN_RIGHT, 0.20f, 0.48f, 22f),
-        // Start & Header Navigation
-        VirtualButton("START", "START", BTN_START, 0.50f, 0.90f, 24f),
+        // Face buttons (ARMSX2 default landscape layout: triangle top, square left, circle right, cross below)
+        VirtualButton("CROSS", "X", BTN_CROSS, 0.86f, 0.65f, 29f),
+        VirtualButton("CIRCLE", "O", BTN_CIRCLE, 0.92f, 0.55f, 29f),
+        VirtualButton("SQUARE", "□", BTN_SQUARE, 0.80f, 0.55f, 29f),
+        VirtualButton("TRIANGLE", "△", BTN_TRIANGLE, 0.86f, 0.45f, 29f),
+        // Shoulders: L2/R2 above L1/R1
+        VirtualButton("R1", "R1", BTN_R1, 0.92f, 0.23f, 28f),
+        VirtualButton("R2", "R2", BTN_R2, 0.92f, 0.10f, 28f),
+        VirtualButton("L1", "L1", BTN_L1, 0.08f, 0.23f, 28f),
+        VirtualButton("L2", "L2", BTN_L2, 0.08f, 0.10f, 28f),
+        // Stick clicks at the outer lower corners
+        VirtualButton("L3", "L3", BTN_L3, 0.18f, 0.93f, 21f),
+        VirtualButton("R3", "R3", BTN_R3, 0.82f, 0.93f, 21f),
+        // D-pad: centre (0.10, 0.55), arms 75 dp from the centre (aspect ~2.17 for the x offsets)
+        VirtualButton("DPAD_UP", "▲", BTN_UP, 0.10f, 0.459f, 28f),
+        VirtualButton("DPAD_DOWN", "▼", BTN_DOWN, 0.10f, 0.641f, 28f),
+        VirtualButton("DPAD_LEFT", "◀", BTN_LEFT, 0.058f, 0.55f, 28f),
+        VirtualButton("DPAD_RIGHT", "▶", BTN_RIGHT, 0.142f, 0.55f, 28f),
+        // Start, Select at the bottom middle; Menu (ARMSX2) is the settings button at the top right
+        VirtualButton("START", "START", BTN_START, 0.55f, 0.92f, 24f),
+        VirtualButton("SELECT", "SELECT", BTN_SELECT, 0.45f, 0.92f, 24f),
         VirtualButton("MENU", "EXIT", 0, 0.44f, 0.08f, 20f),
-        VirtualButton("SETTINGS", "⚙", 0, 0.56f, 0.08f, 20f),
-        // Dodge Buttons (Mode 2)
+        VirtualButton("SETTINGS", "⚙", 0, 0.83f, 0.055f, 24f),
+        // Dodge buttons (dodge mode 2 only; they replace the right stick there)
         VirtualButton("DODGE_UP", "▲ DUCK", 0, 0.65f, 0.68f, 24f, isDodgeButton = true, dodgeAxisY = -1.0f),
         VirtualButton("DODGE_DOWN", "▼ FLIP", 0, 0.65f, 0.88f, 24f, isDodgeButton = true, dodgeAxisY = 1.0f),
         VirtualButton("DODGE_LEFT", "◀ SWAY", 0, 0.57f, 0.78f, 24f, isDodgeButton = true, dodgeAxisX = -1.0f),
@@ -830,7 +834,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
                             rightStickPointerId = pid
                             rightCenterX = if (rightStickSticky) rBaseX else x
                             rightCenterY = if (rightStickSticky) rBaseY else y
-                            val maxR = 36f * density * rightStickScale
+                            val maxR = 48f * density * rightStickScale
                             val dx = x - rightCenterX
                             val dy = y - rightCenterY
                             val dist = hypot(dx, dy)
@@ -926,7 +930,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
                             }
                         }
                     } else if (p == rightStickPointerId) {
-                        val maxR = 36f * density * rightStickScale
+                        val maxR = 48f * density * rightStickScale
                         val dx = x - rightCenterX
                         val dy = y - rightCenterY
                         val dist = hypot(dx, dy)
@@ -1135,30 +1139,33 @@ class TouchControllerOverlay(context: Context) : View(context) {
 
     fun resetToDefaultLayout() {
         hapticTick()
-        leftBaseNormX = 0.16f
-        leftBaseNormY = 0.76f
-        leftStickScale = 1.0f
+        leftBaseNormX = 0.28f
+        leftBaseNormY = 0.80f
+        leftStickScale = 65f / 56f
 
-        rightBaseNormX = 0.65f
-        rightBaseNormY = 0.78f
-        rightStickScale = 1.0f
+        rightBaseNormX = 0.72f
+        rightBaseNormY = 0.80f
+        rightStickScale = 65f / 48f
 
         val defaults = mapOf(
-            "CROSS" to Pair(0.84f, 0.82f),
-            "CIRCLE" to Pair(0.92f, 0.70f),
-            "SQUARE" to Pair(0.76f, 0.70f),
-            "TRIANGLE" to Pair(0.84f, 0.58f),
-            "R1" to Pair(0.88f, 0.22f),
-            "R2" to Pair(0.76f, 0.22f),
-            "L1" to Pair(0.12f, 0.22f),
-            "L2" to Pair(0.24f, 0.22f),
-            "DPAD_UP" to Pair(0.14f, 0.40f),
-            "DPAD_DOWN" to Pair(0.14f, 0.56f),
-            "DPAD_LEFT" to Pair(0.08f, 0.48f),
-            "DPAD_RIGHT" to Pair(0.20f, 0.48f),
-            "START" to Pair(0.50f, 0.90f),
+            "CROSS" to Pair(0.86f, 0.65f),
+            "CIRCLE" to Pair(0.92f, 0.55f),
+            "SQUARE" to Pair(0.80f, 0.55f),
+            "TRIANGLE" to Pair(0.86f, 0.45f),
+            "R1" to Pair(0.92f, 0.23f),
+            "R2" to Pair(0.92f, 0.10f),
+            "L1" to Pair(0.08f, 0.23f),
+            "L2" to Pair(0.08f, 0.10f),
+            "L3" to Pair(0.18f, 0.93f),
+            "R3" to Pair(0.82f, 0.93f),
+            "DPAD_UP" to Pair(0.10f, 0.459f),
+            "DPAD_DOWN" to Pair(0.10f, 0.641f),
+            "DPAD_LEFT" to Pair(0.058f, 0.55f),
+            "DPAD_RIGHT" to Pair(0.142f, 0.55f),
+            "START" to Pair(0.55f, 0.92f),
+            "SELECT" to Pair(0.45f, 0.92f),
             "MENU" to Pair(0.44f, 0.08f),
-            "SETTINGS" to Pair(0.56f, 0.08f),
+            "SETTINGS" to Pair(0.83f, 0.055f),
             "DODGE_UP" to Pair(0.65f, 0.68f),
             "DODGE_DOWN" to Pair(0.65f, 0.88f),
             "DODGE_LEFT" to Pair(0.57f, 0.78f),
