@@ -167,6 +167,39 @@ std::string file_name_of(std::string program) {
     return program;
 }
 
+// The boot file of a cached disc: BOOT2 of SYSTEM.CNF (a folder import), else the name and program that boot.txt holds (an ISO read).
+bool read_boot_name(const std::string &dir, std::string &name, std::string &program) {
+    auto trim = [](const std::string &s) -> std::string {
+        const auto first = s.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string();
+        const auto last = s.find_last_not_of(" \t\r\n");
+        return s.substr(first, last - first + 1);
+    };
+    std::ifstream cnf(dir + "/SYSTEM.CNF", std::ios::binary);
+    std::string line;
+    while (cnf && std::getline(cnf, line)) {
+        line = trim(line);
+        if (line.compare(0, 5, "BOOT2") != 0) continue;
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string value = trim(line.substr(eq + 1));
+        const std::string file = file_name_of(value);
+        if (file.empty()) continue;
+        name = file;
+        program = value;
+        return true;
+    }
+    std::ifstream info(dir + "/boot.txt");
+    std::string first_line;
+    std::string second_line;
+    if (info && std::getline(info, first_line)) {
+        name = trim(first_line);
+        program = std::getline(info, second_line) ? trim(second_line) : name;
+        return !name.empty();
+    }
+    return false;
+}
+
 // The disc is read with pread on a dup of the descriptor: the runtime asks for sectors on its own threads.
 bool open_disc(int fd) {
     const int copy = dup(fd);
@@ -500,6 +533,15 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated(JNIEn
     target.surface = window;
     target.width = static_cast<std::uint32_t>(width);
     target.height = static_cast<std::uint32_t>(height);
+    // A folder import, or a start in a new process (the cache is there, the ISO is not read again): the boot file is named in the cache.
+    if (g.boot_name.empty() && !g.cache_dir.empty()) {
+        std::string name;
+        std::string program;
+        if (read_boot_name(g.cache_dir, name, program)) {
+            g.boot_name = name;
+            g.program = program;
+        }
+    }
     if (g.cache_dir.empty() || g.boot_name.empty()) {
         logf("[boot] no disc: choose the game first");
         return;

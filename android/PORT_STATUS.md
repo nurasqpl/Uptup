@@ -159,4 +159,8 @@ Not checked yet:
   MIPS, entry 0x200008. The full image on Drive (916,253,681 bytes, sha256 `6edf7c94…dca1b`) is over the sandbox download
   limit, so its contents are not checked. Not compiled for Android and not run on a device.
 - The device: the start, the window, the GS on Vulkan with the shaders copied, the sound, the speed. None measured.
-- The ELF is kept in the cache folder only; a new process needs the disc to be chosen again (the file descriptor is not kept).
+- The ELF is kept in the cache folder. A new process finds the boot file there: `onSurfaceCreated` reads BOOT2 of `SYSTEM.CNF`
+  (or `boot.txt`) when the name is not set yet. Before this fix a folder import or a restart had no boot name, and the game did
+  not start ("no disc: choose the game first"). The file descriptor is not kept, so the disc is not read again.
+- Compile check without an APK: the `android-kotlin` workflow runs `:app:compileDebugKotlin` and `:app:processDebugResources`
+  on pushes that touch `android/`. Its result is the only Kotlin compile check besides the APK build.
