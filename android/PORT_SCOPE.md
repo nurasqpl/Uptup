@@ -95,8 +95,12 @@
 2. Двойной тап «вперёд» (бег) в оверлее. Включён при `fpsIdx == 1`; раньше за ним стоял чит `cheatAlwaysRun`, который удалён (поведение по умолчанию сохранено).
 3. Объявлены, но ещё не вызываются из Kotlin: `getPadVibrationState`, `getLastFrameWorkDurationNanos`, `isSpikeLoggingEnabled`, `setAudioVolume`.
    Нужны нативной стороне по утверждённому списку.
-4. PCSX2-данные в `assets/resources` (`GameIndex.yaml`, `RedumpDatabase.yaml`, BIOS datfile, `shaders`, `sounds`, `game_controller_db.txt`):
-   нужны ли нативному слою, не проверено. Шейдеры нужны только если `pcsx2gs` будет использоваться.
+4. PCSX2-данные в `assets/resources`: проверено по исходникам `pcsx2gs` (клон `138daa01`, разреженный, `scripts/pcsx2gs_paths.txt`)
+   и по нашему рантайму и JNI (поиск по именам файлов). Читает GS только `EmuFolders::Resources` в `GSDevice::ReadShaderSource`,
+   т.е. шейдеры `shaders/common`, `shaders/vulkan`, `shaders/opengl`. Удалены как не читаемые (2026-12-04): `fonts/`, `icons/`,
+   `fullscreenui/`, `GameIndex.yaml`, `RedumpDatabase.yaml`, BIOS datfile, `game_controller_db.txt`, `shaders/dx11/`
+   (Windows-шейдеры, в Android не читаются). В `resources` осталось 20 файлов, 468 КБ (было ~10 МБ).
+   Не проверено: шрифты ImGui (`ImGuiManager.cpp`) не входят в разреженный набор, поэтому если OSD потребует шрифт, его нужно вернуть.
 5. Брендинг God Hand в именах (`godhand_settings`, теги логов `GodHand*`, `dialog_god_hand_bg`, `Theme.GodHandFullscreenDialog`): оставлено, переименование отдельным шагом.
 
 ## Решение по GS (2026-12-04)
