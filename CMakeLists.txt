@@ -725,6 +725,30 @@ if(NOT EMSCRIPTEN)
     endif()
 endif()
 
+# The JNI library of the Up app (Android): libup_android.so, loaded by the Kotlin app (android/app/src/main/kotlin/org/ps2recomp/up).
+# It holds the runtime and PCSX2's GS (pcsx2gs_bridge) in one process, and the game's generated code when PS2_GENERATED is set.
+# android/app/src/main/cpp/up_android/up_android.cpp; scripts/android.sh builds it and puts it in the APK's jniLibs.
+option(PS2_JNI "Android: build libup_android.so, the JNI library of the Kotlin app (android/app/src/main/cpp/up_android)" OFF)
+if(PS2_JNI)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+        message(FATAL_ERROR "PS2_JNI is for the Android build (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME})")
+    endif()
+    if(NOT PS2_PCSX2GS)
+        message(FATAL_ERROR "PS2_JNI needs PS2_PCSX2GS=ON: the app draws with PCSX2's GS")
+    endif()
+    if(PS2_PREBUILT)
+        message(FATAL_ERROR "PS2_JNI needs the runtime built from source: leave PS2_RUNTIME_LIB empty")
+    endif()
+    add_library(up_android SHARED android/app/src/main/cpp/up_android/up_android.cpp)
+    target_include_directories(up_android PRIVATE android/app/src/main/cpp)
+    if(PS2_GENERATED)
+        # the generated code is registered by name from up_android.cpp; whole-archive keeps its object from being left out
+        target_link_libraries(up_android PRIVATE -Wl,--whole-archive ps2game -Wl,--no-whole-archive)
+    endif()
+    target_link_libraries(up_android PRIVATE ps2runtime pcsx2gs_bridge android log aaudio dl m)
+    set_target_properties(up_android PROPERTIES OUTPUT_NAME up_android)
+endif()
+
 if(PS2_GENERATED)
     file(GLOB PS2_UNITS CONFIGURE_DEPENDS "${PS2_GENERATED}/*.cpp")
     add_library(ps2game STATIC ${PS2_UNITS})
@@ -756,6 +780,9 @@ if(PS2_GENERATED)
     endif()
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+        if(PS2_JNI)
+            return()  # the JNI library (up_android, above) is the app's native part: no SDL runner
+        endif()
         # libmain.so: the SDL activity loads it and starts SDL_main in host/main.cpp; the APK packs it with libSDL2.so (android/)
         if(PS2_SDL_SOURCE AND NOT TARGET SDL2::SDL2)
             set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -824,26 +851,3 @@ if(PS2_GENERATED)
     endif()
 endif()
 
-# The JNI library of the Up app (Android): libup_android.so, loaded by the Kotlin app (android/app/src/main/kotlin/org/ps2recomp/up).
-# It holds the runtime and PCSX2's GS (pcsx2gs_bridge) in one process, and the game's generated code when PS2_GENERATED is set.
-# android/app/src/main/cpp/up_android/up_android.cpp; scripts/android.sh builds it and puts it in the APK's jniLibs.
-option(PS2_JNI "Android: build libup_android.so, the JNI library of the Kotlin app (android/app/src/main/cpp/up_android)" OFF)
-if(PS2_JNI)
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
-        message(FATAL_ERROR "PS2_JNI is for the Android build (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME})")
-    endif()
-    if(NOT PS2_PCSX2GS)
-        message(FATAL_ERROR "PS2_JNI needs PS2_PCSX2GS=ON: the app draws with PCSX2's GS")
-    endif()
-    if(PS2_PREBUILT)
-        message(FATAL_ERROR "PS2_JNI needs the runtime built from source: leave PS2_RUNTIME_LIB empty")
-    endif()
-    add_library(up_android SHARED android/app/src/main/cpp/up_android/up_android.cpp)
-    target_include_directories(up_android PRIVATE android/app/src/main/cpp)
-    if(TARGET ps2game)
-        # the generated code is registered by name from up_android.cpp; whole-archive keeps its object from being left out
-        target_link_libraries(up_android PRIVATE -Wl,--whole-archive ps2game -Wl,--no-whole-archive)
-    endif()
-    target_link_libraries(up_android PRIVATE ps2runtime pcsx2gs_bridge android log aaudio dl m)
-    set_target_properties(up_android PROPERTIES OUTPUT_NAME up_android)
-endif()
