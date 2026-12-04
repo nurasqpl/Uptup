@@ -34,7 +34,7 @@ Not done (each is needed before an APK can build):
 - Host glue for PCSX2's GS (`Host::`, settings, window, folders, OSD). The God Hand glue (`compat/HostStubs.cpp`,
   `Pcsx2ConfigGS.cpp`, `Bridge.cpp`, about 1 700 lines) has no license, so it is rewritten, not copied.
 - `pcsx2gs_imconfig.h` (ours; the old one only sets `IMGUI_ENABLE_STB_TRUETYPE` and removes `IMGUI_ENABLE_FREETYPE`).
-- Our own `pcsx2gs_api.h` (the God Hand header is only a reference for the contract).
+- Our own bridge interface `pcsx2gs/glue/gs_bridge.h` (the God Hand header is not copied; see the bridge section).
 - The GS seam in our runtime: GIF packets (`runtime/src/gs/gif.cpp`), privileged registers (`write_privileged`,
   `vblank`, `present`), readback (`trip_*`, `read_image`, `render_read_image`), save states (`save_vram`/`load_vram`),
   window (`attach_window`, `resize_window`). The pcsx2gs API covers them with `gif`, `vsync`, `read_fifo`/`read_local`,
@@ -66,3 +66,25 @@ APK are still to do. The APK has not been built.
 - Not done: the C entry point of the GS (`pcsx2gs_get_api`, the table of `open`, `gif`, `vsync`, ... from the
   pcsx2gs API) that connects our runtime's GS seam to PCSX2's GS; the JNI layer and the window/settings setters
   (`pcsx2gs_glue_set_window`, `pcsx2gs_glue_set_vertical_frequency` exist, nothing calls them yet); the APK.
+
+## pcsx2gs bridge: links (CI run 47309257547)
+
+- `pcsx2gs/glue/gs_bridge.h` and `gs_bridge.cpp` (ours): `open`, `close`, `gif`, `vsync`, `reset`, `read_fifo`,
+  `read_local`, `update_window`, `set_scale`, `set_folders`. They call PCSX2's `GSopen`, `GSclose`, `GSgifTransfer`,
+  `GSvsync`, `GSreset`, `GSInitAndReadFIFO`, `GSReadLocalMemoryUnsync`, `GSUpdateDisplayWindow`, `GSUpdateConfig`.
+- Privileged registers: written into `g_RealGSMem` at the `GSPrivRegSet` offsets (regs `16 * i`, CSR `0x1000`,
+  IMR `0x1010`, BUSDIR `0x1040`, SIGLBLID `0x1080`). Layout checked against `pcsx2/GS/GSRegs.h`.
+- The bridge defines `g_RealGSMem` (the probe reported it undefined; the first version did not have it).
+- Probe with the bridge in it (`pcsx2gs_probe`): compiles, links, 0 undefined symbols. Run 47309257547.
+- A green `android-native` run does not prove the probe compiled: its step prints the result as a notice and exits
+  0 either way. Read the annotations (`gh api repos/nurasqpl/Uptup/check-runs/<job>/annotations`).
+- Not checked: the field polarity of `vsync` (CSR.FIELD is passed as `field`; the reference tree does not include
+  the EE's own `GSvsync` call); `load_vram`/`save_vram`, `set_osd`, `snapshot` are not written; the options string
+  (fxaa, cas, filtering) is not read; the calls are serialized by one mutex, on the caller's thread, not on a
+  dedicated GS thread; nothing runs on a device.
+- Shaders: the Vulkan renderer reads `shaders/vulkan/*.glsl` from `EmuFolders::Resources`. These files are in
+  `android/app/src/main/assets/resources/shaders/vulkan/` and are copied to `cacheDir/resources` by
+  `IsoCacheProcessor.ensureResourcesCopied()`. The bridge's `set_folders` must get that path before `open`. Nothing
+  calls it yet.
+- Not done: wiring `runtime/src/gs/gif.cpp` to the bridge; the JNI calls (`set_window`, vertical frequency, folders);
+  linking `pcsx2_gs` into the APK's native library; the APK.
