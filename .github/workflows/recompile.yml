@@ -337,7 +337,7 @@ jobs:
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '9.6.0'  # the Gradle of android/gradle/wrapper (AGP 9 needs Gradle 9)
 
       - name: Build the APK
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
@@ -366,7 +366,7 @@ jobs:
             export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
             sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
             yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
-            "$sdkmanager" --sdk_root="$sdk" "platforms;android-34" "build-tools;34.0.0" "ndk;$ndk_version" > /dev/null
+            "$sdkmanager" --sdk_root="$sdk" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "build-tools;36.0.0" "ndk;$ndk_version" > /dev/null
             echo "SDK installed in $sdk: $(ls "$sdk/platforms" | tr '\n' ' ') $(ls "$sdk/ndk" | tr '\n' ' ')"
             export ANDROID_NDK_HOME="$sdk/ndk/$ndk_version"
             sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
