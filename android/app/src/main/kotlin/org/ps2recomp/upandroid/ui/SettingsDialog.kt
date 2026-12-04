@@ -772,10 +772,10 @@ class SettingsDialog(
             text = if (saveInfo != null) {
                 val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(saveInfo.lastModified))
                 val sizeKb = (saveInfo.totalBytes / 1024.0).toInt()
-                val typeLabel = if (saveInfo.isRawMemoryCard) "Raw 8MB Memory Card (.ps2)" else "God Hand Folder Save"
+                val typeLabel = if (saveInfo.isRawMemoryCard) "Raw 8MB Memory Card (.ps2)" else "Up Folder Save"
                 "Save: ${saveInfo.folderName} ($typeLabel)\nSize: $sizeKb KB (${saveInfo.fileCount} file(s)) • Modified: $dateStr"
             } else {
-                "No God Hand save detected (Mcd001.ps2).\nSave at any in-game save prompt (Memory Card Slot 1)."
+                "No Up save detected (Mcd001.ps2).\nSave at any in-game save prompt (Memory Card Slot 1)."
             }
             textSize = 11f
             setTextColor(0xFFCBD5E1.toInt())

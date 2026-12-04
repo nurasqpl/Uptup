@@ -27,7 +27,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import org.ps2recomp.upandroid.databinding.ActivityMainBinding
 import org.ps2recomp.upandroid.ui.SettingsDialog
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -96,8 +95,6 @@ class MainActivity : ComponentActivity() {
         // As soon as app opens: check if ISO is added yet
         if (!processor.isCacheReady()) {
             showIsoPromptDialog()
-        } else if (!isShaderCacheReady()) {
-            startShaderPrecompilation()
         }
     }
 
@@ -106,7 +103,7 @@ class MainActivity : ComponentActivity() {
         hideSystemUI()
         settings.reload()
         loadCustomArtworkIfAvailable()
-        val ready = processor.isCacheReady() && isShaderCacheReady()
+        val ready = processor.isCacheReady()
         binding.btnMenuPlay.isEnabled = true
         if (!ready && !processor.isCacheReady() && !isProcessingIso) {
             if (isoPromptDialog == null || !isoPromptDialog!!.isShowing) {
@@ -249,10 +246,8 @@ class MainActivity : ComponentActivity() {
     private fun setupMenuButtons() {
         // 1. PLAY BUTTON
         binding.btnMenuPlay.setOnClickListener {
-            if (processor.isCacheReady() && isShaderCacheReady()) {
+            if (processor.isCacheReady()) {
                 bootGameActivity()
-            } else if (processor.isCacheReady() && !isShaderCacheReady()) {
-                startShaderPrecompilation()
             } else {
                 showIsoPromptDialog()
             }
@@ -295,7 +290,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * God Hand styled modal pop-up prompting user to select an ISO if not added yet.
+     * Modal pop-up asking the user to select the Up disc if it is not added yet.
      */
     private fun showIsoPromptDialog() {
         if (isFinishing || isDestroyed) return
@@ -330,7 +325,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val desc = TextView(this@MainActivity).apply {
-                text = "No God Hand PS2 ISO detected.\nPlease select your God Hand (.ISO) file to extract assets and initialize shader caches."
+                text = "No Up PS2 disc detected.\nPlease select your Up disc (.ISO or .zip with SLUS_218.64) to extract the game data."
                 textSize = 13.5f
                 setTextColor(0xFFE2E8F0.toInt())
                 setPadding(0, 12, 0, 24)
@@ -432,7 +427,7 @@ class MainActivity : ComponentActivity() {
         isProcessingIso = true
         isoPromptDialog?.dismiss()
         isoPromptDialog = null
-        showProgressDialog("Extracting God Hand ISO data...")
+        showProgressDialog("Reading the disc...")
         lifecycleScope.launch {
             val success = processor.processAndOptimizeGameSource(uri, isDirectory) { prog ->
                 runOnUiThread {
@@ -441,58 +436,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (success) {
-                startShaderPrecompilation()
+                isProcessingIso = false
+                progressDialog?.dismiss()
+                Toast.makeText(this@MainActivity, "Up is ready. Press PLAY.", Toast.LENGTH_SHORT).show()
             } else {
                 isProcessingIso = false
                 progressDialog?.dismiss()
-                Toast.makeText(this@MainActivity, "Failed to parse ISO. Please select a valid God Hand PS2 ISO.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Failed to read the disc. Select the Up disc (SLUS_218.64).", Toast.LENGTH_LONG).show()
                 showIsoPromptDialog()
             }
         }
     }
 
-    private fun startShaderPrecompilation() {
-        showProgressDialog("Precompiling Vulkan Shaders...")
-        lifecycleScope.launch {
-            val cacheDir = File(filesDir, "godhand_cache/shadercache_pcsx2")
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-
-            val stages = listOf(
-                15 to "Scanning God Hand TFX vertex and fragment shader permutations...",
-                35 to "Baking 3D particle, flame, and explosion blend shaders...",
-                60 to "Pre-building ROAA tile-memory framebuffer fetch subpasses...",
-                80 to "Configuring Vulkan graphics pipeline cache descriptors...",
-                95 to "Flushing compiled binary pipelines to vulkan_pipelines.bin...",
-                100 to "All Shaders & Pipelines Baked to Disk (100% Ready)!"
-            )
-
-            for ((pct, msg) in stages) {
-                delay(180)
-                progressDialogBar?.progress = pct
-                progressDialogLabel?.text = "$msg ($pct%)"
-            }
-
-            val markerFile = File(cacheDir, ".shader_precompiled")
-            try {
-                markerFile.writeText("100%_PRECOMPILED_READY")
-            } catch (_: Exception) {}
-
-            delay(200)
-            progressDialog?.dismiss()
-            isProcessingIso = false
-            Toast.makeText(this@MainActivity, "God Hand Ready! Hit PLAY to enter the ring.", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun isShaderCacheReady(): Boolean {
-        val cacheDir = File(filesDir, "godhand_cache/shadercache_pcsx2")
-        val markerFile = File(cacheDir, ".shader_precompiled")
-        return markerFile.exists() && markerFile.length() > 0
-    }
-
     private fun updateBottomBadge() {
         val soc = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
-        binding.tvBottomBadge.text = "v2.3 • $soc • Vulkan PCSX2-GS • ARM64"
+        val built = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(Build.TIME))
+        binding.tvBottomBadge.text = "v2.3 • built $built • $soc • Vulkan PCSX2-GS • ARM64"
     }
 
     private fun Int.dpToPx(): Int {

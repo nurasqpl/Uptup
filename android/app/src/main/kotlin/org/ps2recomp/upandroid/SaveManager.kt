@@ -218,8 +218,8 @@ object SaveManager {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_STREAM, contentUri)
-                putExtra(Intent.EXTRA_SUBJECT, "God Hand PS2 Save Backup")
-                putExtra(Intent.EXTRA_TEXT, "God Hand PS2 static recomp save backup archive.")
+                putExtra(Intent.EXTRA_SUBJECT, "Up PS2 Save Backup")
+                putExtra(Intent.EXTRA_TEXT, "Up PS2 static recomp save backup archive.")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(shareIntent, "Share or Save Backup Archive").apply {
