@@ -27,6 +27,8 @@ class IsoCacheProcessor(private val context: Context) {
         val ACCEPTED_BOOT_NAMES = setOf("SLUS_218.64")
 
         private const val MARKER = ".cache_verified_v2"
+        // The URI of the disc image, saved at import: a new process opens the disc again from it.
+        private const val DISC_URI_FILE = "disc_uri.txt"
     }
 
     val cacheDir: File
@@ -103,6 +105,7 @@ class IsoCacheProcessor(private val context: Context) {
                     }
                 )
                 if (!ok) throw RuntimeException("Native ISO extraction failed. Check bottom log console.")
+                File(cacheDir, DISC_URI_FILE).writeText(uri.toString())
 
                 // Unpack IRX.IMS if present
                 NativeBridge.unpackImsArchive(cacheDir.absolutePath)
@@ -127,6 +130,23 @@ class IsoCacheProcessor(private val context: Context) {
             true
         } catch (e: Exception) {
             onProgress(CacheProgress(0, "Error Processing Game Data", "[ERROR] ${e.message}", isError = true))
+            false
+        }
+    }
+
+    /**
+     * Opens the disc image in this process. The runtime reads every file of the game from the disc (the IRX modules, the data);
+     * the import opens it only once, and a new process starts without it. Returns false if no disc URI was saved (an import
+     * from before this was saved: the disc must be imported again) or the image cannot be opened.
+     */
+    fun openDiscForGame(): Boolean {
+        val saved = File(cacheDir, DISC_URI_FILE)
+        if (!saved.exists()) return false
+        return try {
+            val uri = Uri.parse(saved.readText().trim())
+            // the native side duplicates the descriptor, so closing the ParcelFileDescriptor here does not close the disc
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd -> NativeBridge.openDiscFromFd(pfd.fd) } ?: false
+        } catch (e: Exception) {
             false
         }
     }

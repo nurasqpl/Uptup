@@ -319,6 +319,7 @@ void *game_main(void *) {
     }
     elf.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     logf("[boot] %s, %zu bytes", g.program.c_str(), elf.size());
+    if (!ps2::disc::is_open()) logf("[boot] no disc is open: the game cannot read its files (the disc is opened before the game starts)");
 
     const std::string vu_cache = g.cache_dir + "/vu1-live";
     const std::string ee_cache = g.cache_dir + "/ee-live";
@@ -421,6 +422,18 @@ JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_extractAndC
     }
     report(env, progress, 70, "Disc read", "[ISO] " + program + ", " + std::to_string(elf.size()) + " bytes");
     logf("[ISO] %s extracted to %s (%zu bytes)", program.c_str(), dir.c_str(), elf.size());
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_openDiscFromFd(JNIEnv *, jobject, jint fd) {
+    // The runtime reads the game's files from the disc while the game runs: an open disc is kept as it is.
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (ps2::disc::is_open()) return JNI_TRUE;
+    if (!open_disc(fd)) {
+        logf("[ISO] cannot open the disc from fd %d", static_cast<int>(fd));
+        return JNI_FALSE;
+    }
+    logf("[ISO] the disc is open for this process (fd %d)", static_cast<int>(fd));
     return JNI_TRUE;
 }
 

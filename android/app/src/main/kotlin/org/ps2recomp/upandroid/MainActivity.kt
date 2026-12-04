@@ -27,7 +27,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import org.ps2recomp.upandroid.databinding.ActivityMainBinding
 import org.ps2recomp.upandroid.ui.SettingsDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -279,14 +281,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun bootGameActivity() {
-        val intent = Intent(this@MainActivity, GameActivity::class.java).apply {
-            putExtra("rendererIdx", settings.rendererIdx)
-            putExtra("resolutionIdx", settings.resolutionIdx)
-            putExtra("aspectIdx", settings.aspectIdx)
-            putExtra("hudLayoutIdx", settings.hudLayoutIdx)
-            putExtra("fpsIdx", settings.fpsIdx)
+        // The disc is opened again first: a new process has none, and the game cannot read its files without it.
+        lifecycleScope.launch {
+            val opened = withContext(Dispatchers.IO) { processor.openDiscForGame() }
+            if (!opened) {
+                Toast.makeText(this@MainActivity, "The Up disc is not available. Add the disc again.", Toast.LENGTH_LONG).show()
+                showIsoPromptDialog()
+                return@launch
+            }
+            val intent = Intent(this@MainActivity, GameActivity::class.java).apply {
+                putExtra("rendererIdx", settings.rendererIdx)
+                putExtra("resolutionIdx", settings.resolutionIdx)
+                putExtra("aspectIdx", settings.aspectIdx)
+                putExtra("hudLayoutIdx", settings.hudLayoutIdx)
+                putExtra("fpsIdx", settings.fpsIdx)
+            }
+            startActivity(intent)
         }
-        startActivity(intent)
     }
 
     /**

@@ -19,6 +19,8 @@ object NativeBridge {
 
     // Disc loading
     external fun extractAndCacheIsoFromFd(fd: Int, outCacheDir: String, progressCallback: ProgressListener): Boolean
+    // Opens the disc for this process (the runtime reads the game's files from it). A disc that is already open is kept.
+    external fun openDiscFromFd(fd: Int): Boolean
     external fun buildAfsFastIndex(cacheDir: String)
     external fun unpackImsArchive(cacheDir: String): Boolean
     external fun setGameCacheDirectory(path: String)
