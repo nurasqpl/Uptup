@@ -8,8 +8,12 @@
 #include "Config.h"
 #include "Memory.h"
 #include "GS.h"
+#include "common/Console.h"
 #include "common/WindowInfo.h"
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -41,6 +45,16 @@ void put_reg(uint32_t offset, uint64_t value)
 	std::memcpy(g_RealGSMem + offset, &value, sizeof(value));
 }
 
+#if defined(__ANDROID__)
+// PCSX2 writes its messages (Console.Error, ERROR_LOG, Console.WriteLn) only to the callbacks of a log level: with none set,
+// they are dropped, so the reason a GPU device could not be made never reached the log. They go to logcat as pcsx2-console.
+void console_to_logcat(LOGLEVEL level, ConsoleColors, std::string_view message)
+{
+	const int priority = (level == LOGLEVEL_ERROR) ? ANDROID_LOG_ERROR : (level == LOGLEVEL_WARNING) ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
+	__android_log_print(priority, "pcsx2-console", "%.*s", static_cast<int>(message.size()), message.data());
+}
+#endif
+
 } // namespace
 
 void set_folders(const char* resources, const char* cache)
@@ -55,6 +69,10 @@ bool open(const OpenParams& params)
 	std::lock_guard<std::mutex> lock(g_mutex);
 	if (g_open)
 		return true;
+
+#if defined(__ANDROID__)
+	Log::SetHostOutputLevel(LOGLEVEL_INFO, console_to_logcat);
+#endif
 
 	// The render window comes from the glue (pcsx2gs_glue_set_window), which GS reads when it opens.
 	Pcsx2Config::GSOptions options;
