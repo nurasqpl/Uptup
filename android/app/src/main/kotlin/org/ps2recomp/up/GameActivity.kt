@@ -634,7 +634,8 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         val hudLayoutIdx = intent.getIntExtra("hudLayoutIdx", settings.hudLayoutIdx)
         NativeBridge.setHudLayout(hudLayoutIdx)
 
-        val cachePath = java.io.File(filesDir, "up_cache").absolutePath
+        // The folder the disc was read into (IsoCacheProcessor): the boot ELF, the GS shaders and the GS cache are there.
+        val cachePath = IsoCacheProcessor(this).cacheDir.absolutePath
         NativeBridge.setGameCacheDirectory(cachePath)
 
         NativeBridge.setAudioChannelVolumes(
