@@ -32,18 +32,33 @@ sleep "$wait_seconds"
 
 pid=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
 adb logcat -d -v time > "$out/logcat.txt"
+focus=$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -m1 -E 'mResumedActivity|topResumedActivity' | cut -c1-200)
+# The screen as text (the view tree): a black game screen shows no texts, a dialog shows its texts.
+adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1
+adb pull /sdcard/window.xml "$out/window.xml" > /dev/null 2>&1
+texts=$(grep -o 'text="[^"]\+"' "$out/window.xml" 2>/dev/null | sed 's/^text="//; s/"$//' | head -n 25 | tr '\n' '|')
+
 if [ -n "$pid" ]; then
-  echo "app: running (pid $pid) after ${wait_seconds} s" | tee -a "$summary"
+  line="app: running (pid $pid) after ${wait_seconds} s"
   status=0
 else
-  echo "app: not running after ${wait_seconds} s" | tee -a "$summary"
+  line="app: not running after ${wait_seconds} s"
   status=1
 fi
+lines=$(grep -E ' (up_android|ps2|pcsx2gs|pcsx2-console|AndroidRuntime)[ :]|FATAL|UnsatisfiedLink' "$out/logcat.txt" | tail -n 40 | cut -c1-220)
 
+report="$out/report.txt"
 {
-  echo "### Lines of the app and of the native libraries"
-  echo '```'
-  grep -E ' (up_android|ps2|pcsx2gs|pcsx2-console|pcsx2-gs|AndroidRuntime)[ :]|FATAL|UnsatisfiedLink' "$out/logcat.txt" | tail -n 150 || true
-  echo '```'
-} >> "$summary"
+  echo "$line"
+  echo "focus: $focus"
+  echo "screen texts: $texts"
+  echo "$lines"
+} > "$report"
+cat "$report"
+
+# The annotations of the run hold the report (the logs cannot be fetched from outside GitHub; the annotations can).
+# Each message is cut to about 3000 characters: GitHub keeps only some of them, so the important lines come first.
+escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+head -c 9000 "$report" | split -C 2800 - "$out/part."
+for part in "$out"/part.*; do echo "::notice title=emulator report::$(escape < "$part")"; done
 exit $status
