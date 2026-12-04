@@ -31,6 +31,24 @@ install_out=$(adb install -r -t "$apk" 2>&1)
 say "install: $(echo "$install_out" | tail -n 1)"
 case "$install_out" in *Success*) ;; *) adb logcat -d -v time > "$out/logcat.txt"; exit 1 ;; esac
 
+# What the APK's native library holds. The AOT translation of the game has register_generated_code (strong); the live
+# translation (runtime/src/ee_live) exports ps2_ee_live_init instead; the weak default of up_android.cpp is the one that
+# says "no generated code". Read from the dynamic symbols, which the stripped library keeps.
+lib_dir="$out/apk-lib"
+mkdir -p "$lib_dir"
+unzip -q -o "$apk" 'lib/arm64-v8a/libup_android.so' -d "$lib_dir" 2> /dev/null || true
+so="$lib_dir/lib/arm64-v8a/libup_android.so"
+if [ -f "$so" ]; then
+  syms=$(readelf --dyn-syms -W "$so" 2> /dev/null)
+  say "libup_android.so in the APK: $(stat -c %s "$so") bytes, $(echo "$syms" | grep -c -E ' ps2_|gen')  ps2/gen symbols"
+  for name in register_generated_code ps2_ee_live_init ps2_ee_live_stamp register_units; do
+    line=$(echo "$syms" | grep -E " $name\$" | awk '{print $3, $4, $5}' | head -n 1)
+    say "  $name: ${line:-absent}"
+  done
+else
+  say "no libup_android.so in the APK"
+fi
+
 disc_status=$(cat "$disc_dir/status.txt" 2>/dev/null || echo "disc: no folder")
 say "$disc_status"
 # an archive holds the ISO: the app gets the ISO (extract_boot.py wrote it as inner.iso)
