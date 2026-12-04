@@ -1,0 +1,74 @@
+name: android-emulator
+
+# Installs the newest Up APK (a successful recompile run's ps2-android-up artifact) in a small Android emulator on this runner
+# (x86_64, Google APIs, the arm64 libraries run through the emulator's ARM translation), starts the app, and keeps its logcat.
+# Started by a push to this branch that touches this file or android/ci/, or by hand (Actions > android-emulator > Run workflow
+# on the branch). The logcat is the artifact emulator-logcat; the summary has the app's own lines.
+
+on:
+  push:
+    branches: [arena/9e613e28-uptup]
+    paths:
+      - '.github/workflows/android-emulator.yml'
+      - 'android/ci/**'
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: 'Run id of the recompile run to take the APK from (empty = the newest successful one on this branch)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Allow KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Find the APK run and download its artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ inputs.apk_run_id }}
+        run: |
+          set -euo pipefail
+          run="${INPUT_RUN:-}"
+          if [ -z "$run" ]; then
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow recompile.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          echo "APK from recompile run $run"
+          echo "APK_RUN=$run" >> "$GITHUB_ENV"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'ps2-android-*' --dir "$RUNNER_TEMP/apk"
+          find "$RUNNER_TEMP/apk" -name '*.apk'
+
+      - name: Start the emulator and check the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 3072M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            APK_DIR="$RUNNER_TEMP/apk" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" bash android/ci/emulator-check.sh
+
+      - name: Keep the logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-logcat-${{ github.run_id }}-${{ github.run_attempt }}
+          path: emulator-out/
+          if-no-files-found: warn
+          retention-days: 14
