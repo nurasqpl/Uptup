@@ -153,8 +153,10 @@ generated code and PCSX2's GS (`pcsx2gs_bridge`) are linked into it: one process
 
 Not checked yet:
 - `android-native` (run 47316616899, commit `5e90708`) compiled and linked `up_android` for arm64 without generated code.
-- The disc's identity: `IsoCacheProcessor` still checks SHA-256 of `SLUS_215.03` (God Hand's ELF, 3,607,008 bytes) and the
-  `SLUS_215.03` name. Up's disc is not confirmed (see the PS2 symbols and the Drive image notes); the check has to change to the
-  disc the user has.
+- The disc's identity: `IsoCacheProcessor` takes the boot file from BOOT2 in `SYSTEM.CNF` (or from `boot.txt`, written by the
+  native ISO reader) and accepts only `SLUS_218.64` (Up, NTSC-U). The SHA-256 check and the `SLUS_215.03` name are removed.
+  Checked against the user's zip: `SYSTEM.CNF` has `BOOT2 = cdrom0:\SLUS_218.64;1`, `VER = 1.00`, `VMODE = NTSC`; the ELF is
+  MIPS, entry 0x200008. The full image on Drive (916,253,681 bytes, sha256 `6edf7c94…dca1b`) is over the sandbox download
+  limit, so its contents are not checked. Not compiled for Android and not run on a device.
 - The device: the start, the window, the GS on Vulkan with the shaders copied, the sound, the speed. None measured.
 - The ELF is kept in the cache folder only; a new process needs the disc to be chosen again (the file descriptor is not kept).

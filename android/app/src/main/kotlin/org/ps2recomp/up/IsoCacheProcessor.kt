@@ -8,7 +8,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
 
 data class CacheProgress(
     val percent: Int,
@@ -20,28 +19,31 @@ data class CacheProgress(
 
 class IsoCacheProcessor(private val context: Context) {
 
+    companion object {
+        /**
+         * BOOT2 names of the discs this port accepts. SLUS_218.64 is Up (NTSC-U, SLUS-21864).
+         * The check is on the BOOT2 entry of SYSTEM.CNF, not on a hash of the disc.
+         */
+        val ACCEPTED_BOOT_NAMES = setOf("SLUS_218.64")
+
+        private const val MARKER = ".cache_verified_v2"
+    }
+
     val cacheDir: File
         get() = File(context.filesDir, "godhand_cache").apply { mkdirs() }
 
     fun isCacheReady(): Boolean {
-        val marker = File(cacheDir, ".cache_verified_v1")
-        val elf = File(cacheDir, "SLUS_215.03")
-        val afs = File(cacheDir, "GODHAND.AFS")
-        val dataAfs = File(cacheDir, "_DATA.AFS")
-        if (marker.exists() && elf.exists() && (afs.exists() || dataAfs.exists() || File(cacheDir, "disc.iso").exists())) {
-            val ims = File(cacheDir, "MODULES/IRX.IMS")
-            val sdrdrv = File(cacheDir, "MODULES/SDRDRV.IRX")
-            val sdrdrvLower = File(cacheDir, "MODULES/sdrdrv.irx")
-            if (ims.exists() && (!sdrdrv.exists() && !sdrdrvLower.exists())) {
-                NativeBridge.unpackImsArchive(cacheDir.absolutePath)
-            }
-            return true
+        val boot = readBootName(cacheDir) ?: return false
+        if (!File(cacheDir, MARKER).exists() || boot !in ACCEPTED_BOOT_NAMES || !File(cacheDir, boot).exists()) {
+            return false
         }
-        val dlDir = File("/sdcard/Download/God Hand (USA)")
-        if (File(dlDir, "SLUS_215.03").exists() && (File(dlDir, "_DATA.AFS").exists() || File(dlDir, "GODHAND.AFS").exists())) {
-            return true
+        val ims = File(cacheDir, "MODULES/IRX.IMS")
+        val sdrdrv = File(cacheDir, "MODULES/SDRDRV.IRX")
+        val sdrdrvLower = File(cacheDir, "MODULES/sdrdrv.irx")
+        if (ims.exists() && (!sdrdrv.exists() && !sdrdrvLower.exists())) {
+            NativeBridge.unpackImsArchive(cacheDir.absolutePath)
         }
-        return false
+        return true
     }
 
     suspend fun processAndOptimizeGameSource(
@@ -85,11 +87,11 @@ class IsoCacheProcessor(private val context: Context) {
                 onProgress(CacheProgress(75, "Unpacking IRX Modules", "[IRX] Unpacking MODULES/IRX.IMS (sdrdrv.irx, padman.irx, etc.)..."))
                 NativeBridge.unpackImsArchive(cacheDir.absolutePath)
             } else {
-                // Single .iso file selected: extract SLUS_215.03, SYSTEM.CNF, GODHAND.AFS, MODULES via native fast extractor
+                // Single disc image: the native reader takes the BOOT2 file out of the ISO and writes it to the cache with boot.txt.
                 val pfd = context.contentResolver.openFileDescriptor(uri, "r")
                     ?: throw IllegalArgumentException("Cannot open ISO file descriptor")
                 val fd = pfd.detachFd()
-                onProgress(CacheProgress(10, "Parsing ISO9660 Volume & Directory Hierarchy", "[ISO] Attached native file descriptor fd=$fd. Verifying SLUS-21503..."))
+                onProgress(CacheProgress(10, "Parsing ISO9660 Volume & Directory Hierarchy", "[ISO] Attached native file descriptor fd=$fd. Reading BOOT2..."))
 
                 val ok = NativeBridge.extractAndCacheIsoFromFd(
                     fd = fd,
@@ -106,37 +108,69 @@ class IsoCacheProcessor(private val context: Context) {
                 NativeBridge.unpackImsArchive(cacheDir.absolutePath)
             }
 
-            // Step 2: Verify SLUS_215.03 SHA-256
-            val elfFile = File(cacheDir, "SLUS_215.03")
-            if (!elfFile.exists()) {
-                throw RuntimeException("SLUS_215.03 not found! Ensure you selected God Hand (USA, SLUS-21503).")
-            }
-            onProgress(CacheProgress(80, "Verifying SLUS_215.03 Hash", "[SHA256] Computing SHA-256 of SLUS_215.03 (3,607,008 bytes)..."))
-            val digest = MessageDigest.getInstance("SHA-256")
-            elfFile.inputStream().buffered(1024 * 1024).use { fis ->
-                val buf = ByteArray(1024 * 1024)
-                var r: Int
-                while (fis.read(buf).also { r = it } != -1) {
-                    digest.update(buf, 0, r)
-                }
-            }
-            val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
-            onProgress(CacheProgress(85, "ELF Verified", "[SHA256] SLUS_215.03 = $shaHex"))
+            // Step 2: the disc must be Up. BOOT2 names the boot file, and that file must be in the cache.
+            onProgress(CacheProgress(80, "Checking BOOT2", "[BOOT2] Reading SYSTEM.CNF..."))
+            val boot = verifyUpDisc()
+            onProgress(CacheProgress(85, "Disc Verified", "[BOOT2] cdrom0:\\$boot;1 (Up, NTSC-U)"))
 
-            // Step 3: Build AFS Fast Sector Lookup Table & Pre-warm SNR2 Fixed Slot Heaps
-            onProgress(CacheProgress(92, "Building AFS Sector Index & SNR2 Cache", "[OPT] Indexing GODHAND.AFS & 81 SNR2 .rel overlay offsets..."))
-            NativeBridge.buildAfsFastIndex(cacheDir.absolutePath)
+            // Step 3: the AFS index only applies to archives that have GODHAND.AFS (not Up's disc).
+            if (File(cacheDir, "GODHAND.AFS").exists()) {
+                onProgress(CacheProgress(92, "Building AFS Sector Index", "[OPT] Indexing GODHAND.AFS..."))
+                NativeBridge.buildAfsFastIndex(cacheDir.absolutePath)
+            }
 
             // Step 4: Pre-warm Vulkan / GLES Shader Pipeline Cache
             onProgress(CacheProgress(97, "Optimizing Mobile GPU Shader Cache", "[GPU] Generating SPIR-V / GLES pipeline cache for current SoC..."))
-            File(cacheDir, ".cache_verified_v1").writeText("verified:$shaHex\n")
+            File(cacheDir, MARKER).writeText("verified:$boot\n")
 
-            onProgress(CacheProgress(100, "Ready to Boot God Hand!", "[READY] Optimization complete. Tap BOOT GOD HAND to launch!", isComplete = true))
+            onProgress(CacheProgress(100, "Ready to Boot Up!", "[READY] Optimization complete. Tap BOOT to launch!", isComplete = true))
             true
         } catch (e: Exception) {
             onProgress(CacheProgress(0, "Error Processing Game Data", "[ERROR] ${e.message}", isError = true))
             false
         }
+    }
+
+    /** The BOOT2 file name of the cached disc. Throws if it is not one of [ACCEPTED_BOOT_NAMES] or is missing. */
+    private fun verifyUpDisc(): String {
+        val boot = readBootName(cacheDir)
+            ?: throw RuntimeException("SYSTEM.CNF has no BOOT2 line. Select the Up disc.")
+        if (boot !in ACCEPTED_BOOT_NAMES) {
+            throw RuntimeException("BOOT2 is $boot, not Up (expected SLUS_218.64). Select the Up disc.")
+        }
+        if (!File(cacheDir, boot).exists()) {
+            throw RuntimeException("$boot not found in the cache.")
+        }
+        return boot
+    }
+
+    /**
+     * The boot file name: BOOT2 in SYSTEM.CNF of the folder, or the first line of boot.txt
+     * that the native ISO reader wrote. Null when neither is there.
+     */
+    private fun readBootName(dir: File): String? {
+        val cnf = File(dir, "SYSTEM.CNF")
+        if (cnf.exists()) {
+            val boot2 = cnf.readText().lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("BOOT2", ignoreCase = true) }
+            if (boot2 != null) {
+                val name = bootFileName(boot2.substringAfter('=').trim())
+                if (name.isNotEmpty()) return name
+            }
+        }
+        val info = File(dir, "boot.txt")
+        if (info.exists()) {
+            return info.readLines().firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        return null
+    }
+
+    /** "cdrom0:\SLUS_218.64;1" -> "SLUS_218.64". */
+    private fun bootFileName(program: String): String {
+        val cut = program.indexOfLast { it == '\\' || it == '/' || it == ':' }
+        val name = if (cut >= 0) program.substring(cut + 1) else program
+        return name.substringBefore(';').trim()
     }
 
     fun ensureResourcesCopied() {
