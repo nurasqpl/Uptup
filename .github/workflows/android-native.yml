@@ -81,6 +81,8 @@ jobs:
           # NDK links with lld ("error: undefined symbol: X"); GNU ld says "undefined reference to `X'". Names only, once each.
           grep -o -E "undefined (symbol|reference to)[: ]+[^ ]+" "$log" | sed -E "s/undefined (symbol|reference to)[: ]+//; s/^\`//; s/'\$//" | sort -u > build/android-native/undefined.txt || true
           echo "link probe exit $code; distinct undefined symbols: $(wc -l < build/android-native/undefined.txt)"
+          echo "::notice::probe: exit $code, log lines $(wc -l < "$log"), lines with undefined $(grep -c -i undefined "$log" || true), ninja: $(grep -c "FAILED" "$log" || true) failed"
+          tail -n 4 "$log" | cut -c1-220 | while IFS= read -r l; do echo "::notice::probe log: $l"; done
           # GitHub shows at most 10 annotations per check, each cut at about 4 KB: the list goes in parts of 3500 bytes
           rm -f build/android-native/part.*
           tr '\n' ' ' < build/android-native/undefined.txt | fold -s -w 3500 > build/android-native/parts.txt
