@@ -17,6 +17,10 @@ on:
         description: 'Run id of the recompile run to take the APK from (empty = the newest successful one on this branch)'
         required: false
         default: ''
+      drive_url:
+        description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
+        required: false
+        default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
 
 permissions:
   contents: read
@@ -50,6 +54,20 @@ jobs:
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'ps2-android-*' --dir "$RUNNER_TEMP/apk"
           find "$RUNNER_TEMP/apk" -name '*.apk'
 
+      - name: Download the disc and take SYSTEM.CNF and BOOT2 out of it
+        env:
+          DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gdown-venv"
+          "$RUNNER_TEMP/gdown-venv/bin/pip" install --quiet 'gdown==6.5.2' pycdlib
+          mkdir -p "$RUNNER_TEMP/disc"
+          "$RUNNER_TEMP/gdown-venv/bin/python" -m gdown "$DRIVE_URL" -O "$RUNNER_TEMP/disc/disc.iso"
+          test -s "$RUNNER_TEMP/disc/disc.iso"
+          "$RUNNER_TEMP/gdown-venv/bin/python" android/ci/extract_boot.py "$RUNNER_TEMP/disc/disc.iso" "$RUNNER_TEMP/disc"
+          echo "DISC_DIR=$RUNNER_TEMP/disc" >> "$GITHUB_ENV"
+          echo "DISC_ISO=$RUNNER_TEMP/disc/disc.iso" >> "$GITHUB_ENV"
+
       - name: Start the emulator and check the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -58,11 +76,11 @@ jobs:
           arch: x86_64
           cores: 2
           ram-size: 3072M
-          disk-size: 6G
+          disk-size: 8G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            APK_DIR="$RUNNER_TEMP/apk" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" bash android/ci/emulator-check.sh
+            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=150 bash android/ci/emulator-check.sh
 
       - name: Keep the logcat
         if: always()
