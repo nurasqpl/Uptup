@@ -44,3 +44,16 @@ Not done (each is needed before an APK can build):
   `extractAndCacheIsoFromFd` can copy the disc into the cache folder.
 - `scripts/android.sh` and `build.gradle.kts` (the CMake path points at `src/main/cpp/CMakeLists.txt`, not written yet).
 - Not compiled anywhere: the NDK is not available in the sandbox. The first real compile check is CI.
+
+## pcsx2gs on Android: checked in CI (workflow `android-native`, runs 47300406094 and 47303010083)
+
+Checked:
+- `pcsx2_gs` (all 74 GS and common sources, Vulkan and GLES, adrenotools, arm64, NDK 27.2.12479018) compiles. Run 47300406094.
+- The link probe (`pcsx2gs_probe`, `--whole-archive` of `pcsx2_gs`, `--no-undefined`) lists the 88 symbols that the GS
+  needs from its host: `android/app/src/main/cpp/pcsx2gs/HOST_SYMBOLS.txt`. Run 47303010083.
+- Those 88 symbols are the work of the glue (ours): about 14 `Host::` functions, `VMManager`, `ImGuiManager`, `MTGS`,
+  `Pcsx2Config::GSOptions`, `EmuFolders`, `PerformanceMetrics`, plus stubs for `GSCapture`, `GSDumpBase`,
+  `GSDumpReplayer`, `FullscreenUI`, `CrashHandler`, `GSPng` (no dumps or captures in the port).
+
+Not checked yet: anything that links or runs. The glue, the GS seam of our runtime, the JNI, the Gradle wiring and the
+APK are still to do. The APK has not been built.
