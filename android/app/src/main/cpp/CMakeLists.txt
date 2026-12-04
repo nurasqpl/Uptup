@@ -98,4 +98,4 @@ target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo
 add_library(pcsx2gs_probe SHARED pcsx2gs/probe.cpp)
 # --whole-archive: a static library gives only the objects that something references; the probe must pull in all of GS
 target_link_libraries(pcsx2gs_probe PRIVATE "-Wl,--whole-archive" pcsx2_gs "-Wl,--no-whole-archive")
-target_link_options(pcsx2gs_probe PRIVATE -Wl,--no-undefined)
+target_link_options(pcsx2gs_probe PRIVATE -Wl,--no-undefined -Wl,--error-limit=0)
