@@ -236,6 +236,10 @@ Pcsx2Config::SavestateOptions::SavestateOptions() = default;
 Pcsx2Config::SpeedhackOptions::SpeedhackOptions() = default;
 Pcsx2Config::USBOptions::USBOptions() = default;
 TraceLogFilters::TraceLogFilters() = default;
+Pcsx2Config::RecompilerOptions::RecompilerOptions() = default;
+TraceLogsEE::TraceLogsEE() = default;
+TraceLogsIOP::TraceLogsIOP() = default;
+TraceLogsMISC::TraceLogsMISC() = default;
 Pcsx2Config EmuConfig;
 
 const char* Pcsx2Config::GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
