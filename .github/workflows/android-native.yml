@@ -85,6 +85,9 @@ jobs:
           grep -E 'error:' "$log" | head -n 30 | cut -c1-220 | paste -sd'|' - | fold -s -w 3400 | head -n 9 | while IFS= read -r l; do echo "::notice::probe errors: $l"; done
           python3 scripts/ci/undefined_symbols.py "$log" build/android-native/undefined.txt
 
+      - name: Fetch the wgpu-native headers (the runtime names WebGPU types; scripts/android.sh does the same)
+        run: sh scripts/fetch_wgpu.sh
+
       - name: Build the runtime with PCSX2's GS (PS2_PCSX2GS=ON), arm64
         run: |
           mkdir -p build/android-native
