@@ -96,5 +96,6 @@ target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo
 
 # Link probe (not in the APK): shows the symbols the GS needs from its host. Built by the android-native workflow.
 add_library(pcsx2gs_probe SHARED pcsx2gs/probe.cpp)
-target_link_libraries(pcsx2gs_probe PRIVATE pcsx2_gs)
+# --whole-archive: a static library gives only the objects that something references; the probe must pull in all of GS
+target_link_libraries(pcsx2gs_probe PRIVATE "-Wl,--whole-archive" pcsx2_gs "-Wl,--no-whole-archive")
 target_link_options(pcsx2gs_probe PRIVATE -Wl,--no-undefined)
