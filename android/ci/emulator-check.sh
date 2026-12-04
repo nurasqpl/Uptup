@@ -40,7 +40,9 @@ unzip -q -o "$apk" 'lib/arm64-v8a/libup_android.so' -d "$lib_dir" 2> /dev/null |
 so="$lib_dir/lib/arm64-v8a/libup_android.so"
 if [ -f "$so" ]; then
   syms=$(readelf --dyn-syms -W "$so" 2> /dev/null)
-  say "libup_android.so in the APK: $(stat -c %s "$so") bytes, $(echo "$syms" | grep -c -E ' ps2_|gen')  ps2/gen symbols"
+  say "libup_android.so in the APK: $(stat -c %s "$so") bytes, $(echo "$syms" | wc -l) dynamic symbols"
+  # the game's code: EE units (unit_XXXX, namespace gen), VU programs (vu1_), the runtime's (ps2::); the mangled names keep these words
+  say "  EE unit names: $(echo "$syms" | grep -c -E 'unit_[0-9A-F]{4}')  VU program names: $(echo "$syms" | grep -c -E 'vu1_')  namespace gen: $(echo "$syms" | grep -c '3gen')  runtime ps2: $(echo "$syms" | grep -c '_ZN3ps2')"
   for name in register_generated_code ps2_ee_live_init ps2_ee_live_stamp register_units; do
     line=$(echo "$syms" | grep -E " $name\$" | awk '{print $3, $4, $5}' | head -n 1)
     say "  $name: ${line:-absent}"
