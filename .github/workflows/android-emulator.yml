@@ -55,18 +55,11 @@ jobs:
           find "$RUNNER_TEMP/apk" -name '*.apk'
 
       - name: Download the disc and take SYSTEM.CNF and BOOT2 out of it
+        # a failure here does not stop the check: the report then says why the disc is missing
+        continue-on-error: true
         env:
           DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/gdown-venv"
-          "$RUNNER_TEMP/gdown-venv/bin/pip" install --quiet 'gdown==6.5.2' pycdlib
-          mkdir -p "$RUNNER_TEMP/disc"
-          "$RUNNER_TEMP/gdown-venv/bin/python" -m gdown "$DRIVE_URL" -O "$RUNNER_TEMP/disc/disc.iso"
-          test -s "$RUNNER_TEMP/disc/disc.iso"
-          "$RUNNER_TEMP/gdown-venv/bin/python" android/ci/extract_boot.py "$RUNNER_TEMP/disc/disc.iso" "$RUNNER_TEMP/disc"
-          echo "DISC_DIR=$RUNNER_TEMP/disc" >> "$GITHUB_ENV"
-          echo "DISC_ISO=$RUNNER_TEMP/disc/disc.iso" >> "$GITHUB_ENV"
+        run: bash android/ci/prepare_disc.sh "$RUNNER_TEMP/disc"
 
       - name: Start the emulator and check the app
         uses: reactivecircus/android-emulator-runner@v2

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs in the Android emulator started by .github/workflows/android-emulator.yml (after it has booted).
-# 1. installs the APK, 2. puts the Up disc into the app's own folder (the debug APK allows run-as), so the app starts with a
-# ready cache and the disc is opened by the app itself on PLAY (the path of the fix in NativeBridge.openDiscFromFd),
+# 1. installs the APK, 2. puts the Up disc and its cache into the app's folder as root (adb root, google_apis image):
+# the app then finds the cache and opens the disc itself on PLAY (openDiscForGame), as it does on a phone,
+# 3. starts the app, taps PLAY, waits, and writes the report: the process, the screen text, the app's and the GS's log lines.
 # 3. starts the app, taps PLAY, waits, and writes the report: the process, the screen text, the app's and the GS's log lines.
 # The report goes to the annotations of the run (the artifact cannot be fetched from outside GitHub).
 set -uo pipefail
@@ -30,29 +31,40 @@ install_out=$(adb install -r -t "$apk" 2>&1)
 say "install: $(echo "$install_out" | tail -n 1)"
 case "$install_out" in *Success*) ;; *) adb logcat -d -v time > "$out/logcat.txt"; exit 1 ;; esac
 
-if [ -n "$disc_dir" ] && [ -f "$disc_dir/SLUS_218.64" ] && [ -f "$disc_iso" ]; then
-  # the app's folders exist after a first start
+disc_status=$(cat "$disc_dir/status.txt" 2>/dev/null || echo "disc: no folder")
+say "$disc_status"
+if [ -f "$disc_dir/SLUS_218.64" ] && [ -f "$disc_iso" ]; then
+  # The release APK is not debuggable, so run-as is closed: the image runs as root (the google_apis image allows adb root).
+  # The app's files go in as the file-owner uid of the app folder. The app then finds the cache and the disc as on a real phone.
+  adb root > /dev/null 2>&1
+  adb wait-for-device
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
+  # the app's folder exists after the first start
   adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
   sleep 10
   adb shell am force-stop "$pkg"
-  adb push "$disc_dir/SLUS_218.64" "$disc_dir/SYSTEM.CNF" /data/local/tmp/ > /dev/null
-  adb push "$disc_iso" /data/local/tmp/disc.iso > /dev/null
-  cat > "$out/setup.sh" <<SETUP
+  dir="/data/data/$pkg/files"
+  adb push "$disc_iso" "$dir/disc.iso" > "$out/push.log" 2>&1
+  adb push "$disc_dir/SLUS_218.64" "$disc_dir/SYSTEM.CNF" /data/local/tmp/ >> "$out/push.log" 2>&1
+  # the device script: the cache files, boot.txt (the first line is the boot file name), the disc URI, the owner of the folder
+  cat > "$out/setup-cache.sh" <<SETUP
 set -e
-cd /data/data/$pkg/files
-mkdir -p godhand_cache
-cp /data/local/tmp/SLUS_218.64 /data/local/tmp/SYSTEM.CNF godhand_cache/
-cp /data/local/tmp/disc.iso disc.iso
-printf 'SLUS_218.64\ncdrom0:\\SLUS_218.64;1\n' > godhand_cache/boot.txt
-echo 'verified:SLUS_218.64' > godhand_cache/.cache_verified_v2
-printf 'file:///data/data/$pkg/files/disc.iso' > godhand_cache/disc_uri.txt
+dir=/data/data/$pkg/files
+uid=\$(stat -c %u /data/data/$pkg)
+mkdir -p \$dir/godhand_cache
+cp /data/local/tmp/SLUS_218.64 /data/local/tmp/SYSTEM.CNF \$dir/godhand_cache/
+echo SLUS_218.64 > \$dir/godhand_cache/boot.txt
+echo verified:SLUS_218.64 > \$dir/godhand_cache/.cache_verified_v2
+printf 'file://%s' \$dir/disc.iso > \$dir/godhand_cache/disc_uri.txt
+chown -R \$uid:\$uid \$dir
+rm -f /data/local/tmp/SLUS_218.64 /data/local/tmp/SYSTEM.CNF
+echo cache-ok uid=\$uid
 SETUP
-  adb push "$out/setup.sh" /data/local/tmp/ > /dev/null
-  setup_out=$(adb shell run-as "$pkg" sh /data/local/tmp/setup.sh 2>&1)
-  say "disc in the app folder: ${setup_out:-ok}"
-  adb shell rm -f /data/local/tmp/disc.iso /data/local/tmp/SLUS_218.64 /data/local/tmp/SYSTEM.CNF
+  adb push "$out/setup-cache.sh" /data/local/tmp/ > /dev/null 2>&1
+  setup_out=$(adb shell sh /data/local/tmp/setup-cache.sh 2>&1 | tr -d '\r' | tail -n 3)
+  say "cache in the app folder: ${setup_out:-no output}"
 else
-  say "no disc given: the app shows the disc dialog"
+  say "no disc: the app shows the disc dialog"
 fi
 
 adb logcat -c
