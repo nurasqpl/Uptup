@@ -78,13 +78,17 @@ jobs:
           ninja -k 0 -C build/android-native pcsx2gs_probe > "$log" 2>&1
           code=$?
           set -e
-          # the linker names each missing symbol: "undefined reference to `X'" (first occurrence of each)
-          # NDK links with lld: "error: undefined symbol: X"; GNU ld: "undefined reference to `X'"
-          grep -o -E "undefined (symbol|reference to).*" "$log" | sort | uniq -c | sort -rn > build/android-native/undefined.txt || true
-          grep -c -E "undefined (symbol|reference)" "$log" > /dev/null || true
-          tail -n 5 "$log" | cut -c1-200 | while IFS= read -r line; do echo "::notice::probe tail: $line"; done
-          echo "link probe exit $code; distinct undefined references: $(wc -l < build/android-native/undefined.txt)"
-          head -n 80 build/android-native/undefined.txt | cut -c1-200 | while IFS= read -r line; do echo "::notice::$line"; done
+          # NDK links with lld ("error: undefined symbol: X"); GNU ld says "undefined reference to `X'". Names only, once each.
+          grep -o -E "undefined (symbol|reference to)[: ]+[^ ]+" "$log" | sed -E "s/undefined (symbol|reference to)[: ]+//; s/^\`//; s/'\$//" | sort -u > build/android-native/undefined.txt || true
+          echo "link probe exit $code; distinct undefined symbols: $(wc -l < build/android-native/undefined.txt)"
+          # GitHub shows at most 10 annotations per check, each cut at about 4 KB: the list goes in parts of 3500 bytes
+          rm -f build/android-native/part.*
+          tr '\n' ' ' < build/android-native/undefined.txt | fold -s -w 3500 > build/android-native/parts.txt
+          n=0
+          while IFS= read -r part; do
+            n=$((n + 1))
+            [ "$n" -le 9 ] && echo "::notice::undefined ($n): $part"
+          done < build/android-native/parts.txt
 
       - name: Upload the build log
         if: ${{ always() }}
