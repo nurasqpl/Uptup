@@ -17,6 +17,9 @@
 // From host_glue.cpp: the render window that Host::AcquireRenderWindow returns.
 void pcsx2gs_glue_set_window(const WindowInfo& window);
 
+// The GS's privileged-register block (GS.h declares it; the bridge owns it, since it is what it hands to GSopen).
+alignas(16) u8 g_RealGSMem[Ps2MemSize::GSregs] = {};
+
 namespace pcsx2gs_bridge
 {
 namespace
