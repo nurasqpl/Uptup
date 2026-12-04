@@ -1,3 +1,4 @@
+app/src/main/cpp/thirdparty/adrenotools/
 app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/cpuinfo/
 app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/cpuinfo/include/cpuinfo.h
 app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/fast_float/include/fast_float/ascii_number.h
@@ -89,6 +90,7 @@ app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/vulkan/include/vulkan/vulk
 app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/vulkan/include/vulkan/vulkan_android.h
 app/src/main/cpp/thirdparty/psx2_android_ref/3rdparty/vulkan/include/vulkan/vulkan_core.h
 app/src/main/cpp/thirdparty/psx2_android_ref/AndroidDeviceDetection.cpp
+app/src/main/cpp/thirdparty/psx2_android_ref/AndroidDeviceDetection.h
 app/src/main/cpp/thirdparty/psx2_android_ref/common/AlignedMalloc.cpp
 app/src/main/cpp/thirdparty/psx2_android_ref/common/AlignedMalloc.h
 app/src/main/cpp/thirdparty/psx2_android_ref/common/Assertions.cpp

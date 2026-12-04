@@ -44,7 +44,11 @@ target_include_directories(pcsx2_flags INTERFACE
     "${PCSX2_ROOT}/3rdparty/shaderc/include"
     "${PCSX2_ROOT}/3rdparty/include"
     "${PCSX2_ROOT}/3rdparty/vulkan/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/adrenotools/include"
 )
+
+# adrenotools (BSD-2-Clause, third_party/adrenotools): the Adreno driver loader that the Vulkan GS uses
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/third_party/adrenotools" "${CMAKE_CURRENT_BINARY_DIR}/adrenotools" EXCLUDE_FROM_ALL)
 
 # fmt
 add_library(pcsx2_fmt STATIC "${PCSX2_ROOT}/3rdparty/fmt/src/format.cc" "${PCSX2_ROOT}/3rdparty/fmt/src/os.cc")
@@ -85,7 +89,7 @@ set(PCSX2_GS_FILES ${PCSX2_GS_SOURCES})
 list(TRANSFORM PCSX2_GS_FILES PREPEND "${PCSX2_ROOT}/pcsx2/")
 add_library(pcsx2_gs STATIC ${PCSX2_GS_FILES})
 target_link_libraries(pcsx2_gs PRIVATE pcsx2_flags)
-target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo vixl pcsx2_glad
+target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo vixl pcsx2_glad adrenotools
     "${PCSX2_ROOT}/3rdparty/libs/arm64-v8a/libshaderc.a"
     "${PCSX2_ROOT}/3rdparty/libs/arm64-v8a/libpng16.a"
     android log vulkan EGL GLESv3 z)

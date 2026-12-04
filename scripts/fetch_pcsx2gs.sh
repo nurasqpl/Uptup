@@ -6,10 +6,10 @@
 set -e
 pinned=138daa01dad4189f4eeb682187ba7e63dceedde2
 repo=https://github.com/owaissseeee/godhand-android-port.git
-src=app/src/main/cpp/thirdparty/psx2_android_ref
+src=app/src/main/cpp/thirdparty
 here=$(cd "$(dirname "$0")/.." && pwd)
 paths="$here/scripts/pcsx2gs_paths.txt"
-target="$here/android/app/src/main/cpp/third_party/psx2_android_ref"
+target="$here/android/app/src/main/cpp/third_party"
 commit=${1:-$pinned}
 [ "$commit" = "$pinned" ] || { echo "pcsx2gs: only the pinned commit $pinned is allowed (got $commit)" >&2; exit 1; }
 work=$(mktemp -d)
@@ -27,4 +27,4 @@ rm -rf "$target"
 mkdir -p "$target"
 cp -R "$work/$src/." "$target/"
 count=$(find "$target" -type f | wc -l)
-echo "pcsx2gs sources ($count files) at $pinned in $target"
+echo "pcsx2gs sources and adrenotools ($count files) at $pinned in $target"
