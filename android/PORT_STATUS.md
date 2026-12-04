@@ -18,3 +18,29 @@ Not done yet (the APK will not build until these are):
   Button shapes and PlayStation symbols are not changed (symbols not approved).
 
 Open questions are listed at the end of `PORT_SCOPE.md`.
+
+## pcsx2gs (GS on Android): state on 2026-12-04
+
+Done:
+- `scripts/fetch_pcsx2gs.sh` takes the PCSX2 sources from `owaissseeee/godhand-android-port` at the pinned commit
+  `138daa01dad4189f4eeb682187ba7e63dceedde2`, only the paths in `scripts/pcsx2gs_paths.txt` (294 entries, 396 files,
+  38 MB), into `android/app/src/main/cpp/third_party/` (not in git, listed in `.gitignore`).
+- The paths are the include closure of all GS and common sources (computed with `g++ -M` on the pinned tree), plus
+  the third-party sources that CMake builds as whole directories (vixl, cpuinfo) and the two prebuilt `.a` files.
+- Check on the fetched copy: every header of every source is present except NDK headers (`android/native_window.h`,
+  `arm_neon.h`) and `pcsx2gs_imconfig.h`, which we write ourselves.
+
+Not done (each is needed before an APK can build):
+- Host glue for PCSX2's GS (`Host::`, settings, window, folders, OSD). The God Hand glue (`compat/HostStubs.cpp`,
+  `Pcsx2ConfigGS.cpp`, `Bridge.cpp`, about 1 700 lines) has no license, so it is rewritten, not copied.
+- `pcsx2gs_imconfig.h` (ours; the old one only sets `IMGUI_ENABLE_STB_TRUETYPE` and removes `IMGUI_ENABLE_FREETYPE`).
+- Our own `pcsx2gs_api.h` (the God Hand header is only a reference for the contract).
+- The GS seam in our runtime: GIF packets (`runtime/src/gs/gif.cpp`), privileged registers (`write_privileged`,
+  `vblank`, `present`), readback (`trip_*`, `read_image`, `render_read_image`), save states (`save_vram`/`load_vram`),
+  window (`attach_window`, `resize_window`). The pcsx2gs API covers them with `gif`, `vsync`, `read_fifo`/`read_local`,
+  `save_vram`/`load_vram`, `open`/`update_window`. This is a rewrite of that seam, not a one-file bridge.
+- Android CMake for `up_android` (our runtime + pcsx2gs + JNI), and the 30 JNI functions in `NativeBridge.kt`.
+  The shell expects a disc picked by the user; our runtime reads a disc image too, so
+  `extractAndCacheIsoFromFd` can copy the disc into the cache folder.
+- `scripts/android.sh` and `build.gradle.kts` (the CMake path points at `src/main/cpp/CMakeLists.txt`, not written yet).
+- Not compiled anywhere: the NDK is not available in the sandbox. The first real compile check is CI.

@@ -91,3 +91,4 @@ __pycache__/
 /android/build/
 *.apk
 *.so
+android/app/src/main/cpp/third_party/
