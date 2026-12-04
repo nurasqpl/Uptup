@@ -219,9 +219,11 @@ u8* GetCodePtr(size_t offset)
 // ---------------------------------------------------------------------------------------------------------------------
 // Config (pcsx2/Config.h): the GS options. The defaults are the struct's own; these functions match PCSX2's meaning.
 // ---------------------------------------------------------------------------------------------------------------------
+Pcsx2Config::Pcsx2Config() = default;
 Pcsx2Config EmuConfig;
 
 const char* Pcsx2Config::GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
+const char* Pcsx2Config::GSOptions::DEFAULT_CAPTURE_CONTAINER = "mp4";
 
 Pcsx2Config::GSOptions::GSOptions()
 {
