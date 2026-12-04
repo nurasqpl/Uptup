@@ -93,3 +93,8 @@ target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo
     "${PCSX2_ROOT}/3rdparty/libs/arm64-v8a/libshaderc.a"
     "${PCSX2_ROOT}/3rdparty/libs/arm64-v8a/libpng16.a"
     android log vulkan EGL GLESv3 z)
+
+# Link probe (not in the APK): shows the symbols the GS needs from its host. Built by the android-native workflow.
+add_library(pcsx2gs_probe SHARED pcsx2gs/probe.cpp)
+target_link_libraries(pcsx2gs_probe PRIVATE pcsx2_gs)
+target_link_options(pcsx2gs_probe PRIVATE -Wl,--no-undefined)

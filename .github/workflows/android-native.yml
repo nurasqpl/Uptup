@@ -71,6 +71,18 @@ jobs:
           fi
           tail -n 3 "$log"
 
+      - name: List the host symbols the GS needs (link probe)
+        run: |
+          log=build/android-native/probe.log
+          set +e
+          ninja -k 0 -C build/android-native pcsx2gs_probe > "$log" 2>&1
+          code=$?
+          set -e
+          # the linker names each missing symbol: "undefined reference to `X'" (first occurrence of each)
+          grep -o "undefined reference to .*" "$log" | sort | uniq -c | sort -rn > build/android-native/undefined.txt || true
+          echo "link probe exit $code; distinct undefined references: $(wc -l < build/android-native/undefined.txt)"
+          head -n 80 build/android-native/undefined.txt | cut -c1-200 | while IFS= read -r line; do echo "::notice::$line"; done
+
       - name: Upload the build log
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -78,4 +90,7 @@ jobs:
           name: pcsx2gs-android-log-${{ github.run_id }}
           if-no-files-found: warn
           retention-days: 14
-          path: build/android-native/build.log
+          path: |
+            build/android-native/build.log
+            build/android-native/probe.log
+            build/android-native/undefined.txt
