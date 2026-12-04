@@ -109,7 +109,22 @@ APK are still to do. The APK has not been built.
   the VU1 kick end (`kEndPacket`) is not passed on (PCSX2 keeps its own tag state for path 1); save states
   (`save_vram`/`load_vram`); OSD and the stats HUD; the GS reset on a runtime reset; speed (not measured).
 
-## JNI and boot: written, not run on a phone (variant A)
+## JNI and boot: APK builds (variant A), not run on a phone
+
+Build: CI run 47340080781 (`recompile.yml`, game `up`, `build_android=true`, commit `9d698cc`): success. The APK is the run's
+artifact `ps2-android-up-47340080781-1` (GitHub Actions; it cannot be downloaded from the sandbox). Its `libup_android.so` is
+57.9 MB, arm64, and the JNI names match the 30 `external fun`s of `NativeBridge.kt` one to one.
+
+What the build needed beyond the JNI library (all in this branch):
+- Gradle: the workflow installs Gradle 9.6 (AGP 9.4.1 needs it; 8.10.2 failed on JDK 25 class files). SDK: platform 34 and 35,
+  build-tools 34, 35, 36 (compileSdk 35), NDK 27.2.
+- Resources: `android/app/src/main/res` was missing. The layout, themes, drawables, icons and `xml/file_paths.xml` are copied
+  from the God Hand reference at the pinned commit `138daa01` (`app/src/main/res`, 34 files). `.gitignore` had ignored the whole
+  `res/` (a rule for SDL's resources, which the build used to copy in) and `*.webp`: both changed, the icons are force-added.
+- `GameActivity` had `android:process=":game"`: a second process would not see the disc descriptor, the cache folder and the
+  library's state. It runs in the app's process now.
+- Before this: `externalNativeBuild` named the God Hand targets `godhand_android` and `pcsx2gs`, which do not exist here.
+
 
 The decision (variant A, the user's choice): `libup_android.so` is the JNI library of the Kotlin app. The runtime, the game's
 generated code and PCSX2's GS (`pcsx2gs_bridge`) are linked into it: one process, no SDL, no intent between two apps.
@@ -137,8 +152,7 @@ generated code and PCSX2's GS (`pcsx2gs_bridge`) are linked into it: one process
   setters, the performance statistics, `getDeviceTier` (fixed at 2), the spike log (off, empty).
 
 Not checked yet:
-- CI: `android-native` builds `up_android` (no generated code: the weak defaults); `build_android` builds the APK with the
-  game's generated code. Neither has run on this code.
+- `android-native` (run 47316616899, commit `5e90708`) compiled and linked `up_android` for arm64 without generated code.
 - The disc's identity: `IsoCacheProcessor` still checks SHA-256 of `SLUS_215.03` (God Hand's ELF, 3,607,008 bytes) and the
   `SLUS_215.03` name. Up's disc is not confirmed (see the PS2 symbols and the Drive image notes); the check has to change to the
   disc the user has.
