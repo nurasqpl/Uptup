@@ -79,7 +79,7 @@ jobs:
           code=$?
           set -e
           echo "::notice::probe: exit $code, error lines $(grep -c 'error:' "$log" || true), undefined $(grep -c -i 'undefined symbol' "$log" || true)"
-          grep -E 'error:|FAILED' "$log" | head -n 9 | cut -c1-300 | while IFS= read -r l; do echo "::notice::probe error: $l"; done
+          grep -E 'error:' "$log" | head -n 30 | cut -c1-220 | paste -sd'|' - | fold -s -w 3400 | head -n 9 | while IFS= read -r l; do echo "::notice::probe errors: $l"; done
           python3 scripts/ci/undefined_symbols.py "$log" build/android-native/undefined.txt
 
       - name: Upload the build log

@@ -221,40 +221,37 @@ u8* GetCodePtr(size_t offset)
 // ---------------------------------------------------------------------------------------------------------------------
 Pcsx2Config EmuConfig;
 
-namespace Pcsx2Config
-{
-const char* GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
+const char* Pcsx2Config::GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
 
-GSOptions::GSOptions()
+Pcsx2Config::GSOptions::GSOptions()
 {
 }
 
-const char* GSOptions::GetRendererName(GSRendererType type)
+const char* Pcsx2Config::GSOptions::GetRendererName(GSRendererType type)
 {
 	(void)type;
 	return "Unknown";
 }
 
-bool GSOptions::RestartOptionsAreEqual(const GSOptions& right) const
+bool Pcsx2Config::GSOptions::RestartOptionsAreEqual(const GSOptions& right) const
 {
 	(void)right;
 	return true;
 }
 
-bool GSOptions::ShouldDump(u64 draw, int frame) const
+bool Pcsx2Config::GSOptions::ShouldDump(u64 draw, int frame) const
 {
 	(void)draw;
 	(void)frame;
 	return false;
 }
 
-std::optional<bool> GSOptions::TriStateToOptionalBoolean(int value)
+std::optional<bool> Pcsx2Config::GSOptions::TriStateToOptionalBoolean(int value)
 {
 	if (value < 0)
 		return std::nullopt;
 	return value != 0;
 }
-} // namespace Pcsx2Config
 
 namespace EmuFolders
 {
