@@ -75,7 +75,7 @@ class SettingsDialog(
             setPadding(6.dpToPx(), 2.dpToPx(), 6.dpToPx(), 14.dpToPx())
         }
         val appTitle = TextView(context).apply {
-            text = if (isMidGame) "PAUSE" else "GOD HAND"
+            text = if (isMidGame) "PAUSE" else "UP"
             textSize = 15f
             setTextColor(0xFFF8FAFC.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD

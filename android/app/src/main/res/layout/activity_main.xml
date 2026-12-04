@@ -13,7 +13,7 @@
         android:layout_height="match_parent"
         android:scaleType="centerCrop"
         android:src="@drawable/god_hand_bg"
-        android:contentDescription="God Hand Menu Background" />
+        android:contentDescription="Up Menu Background" />
 
     <!-- 2. Minimalist Matte Scrim -->
     <View
@@ -44,7 +44,7 @@
                 android:adjustViewBounds="true"
                 android:scaleType="fitCenter"
                 android:visibility="gone"
-                android:contentDescription="God Hand Custom Title Logo" />
+                android:contentDescription="Up Custom Title Logo" />
 
             <TextView
                 android:id="@+id/god_hand_title_text"
@@ -55,7 +55,7 @@
                 android:shadowDx="0"
                 android:shadowDy="2"
                 android:shadowRadius="8"
-                android:text="GOD HAND"
+                android:text="UP"
                 android:textColor="#F8FAFC"
                 android:textSize="32sp"
                 android:textStyle="bold" />

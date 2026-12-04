@@ -328,7 +328,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val title = TextView(this@MainActivity).apply {
-                text = "⚔ GOD HAND ISO REQUIRED"
+                text = "⚔ UP DISC REQUIRED"
                 textSize = 18f
                 setTextColor(0xFFF59E0B.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -406,7 +406,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val title = TextView(this@MainActivity).apply {
-                text = "⚡ PREPARING GOD HAND"
+                text = "⚡ PREPARING UP"
                 textSize = 17f
                 setTextColor(0xFFF59E0B.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
