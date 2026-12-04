@@ -79,7 +79,10 @@ jobs:
           code=$?
           set -e
           # the linker names each missing symbol: "undefined reference to `X'" (first occurrence of each)
-          grep -o "undefined reference to .*" "$log" | sort | uniq -c | sort -rn > build/android-native/undefined.txt || true
+          # NDK links with lld: "error: undefined symbol: X"; GNU ld: "undefined reference to `X'"
+          grep -o -E "undefined (symbol|reference to).*" "$log" | sort | uniq -c | sort -rn > build/android-native/undefined.txt || true
+          grep -c -E "undefined (symbol|reference)" "$log" > /dev/null || true
+          tail -n 5 "$log" | cut -c1-200 | while IFS= read -r line; do echo "::notice::probe tail: $line"; done
           echo "link probe exit $code; distinct undefined references: $(wc -l < build/android-native/undefined.txt)"
           head -n 80 build/android-native/undefined.txt | cut -c1-200 | while IFS= read -r line; do echo "::notice::$line"; done
 
