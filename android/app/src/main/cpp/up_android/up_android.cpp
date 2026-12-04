@@ -46,8 +46,10 @@
 
 // The runtime's generated code (register_generated_code, register_generated_vu) is made per game and linked in by the APK build. Without
 // it the app runs the game with the live recompiler only; the weak default keeps the library linkable.
-extern "C" __attribute__((weak)) void register_generated_code() {}
-extern "C" __attribute__((weak)) void register_generated_vu() {}
+// A flag the weak defaults set: this library has no generated code for the game, and the log says so (start_runtime_locked).
+bool g_generated_code_missing = false;
+extern "C" __attribute__((weak)) void register_generated_code() { g_generated_code_missing = true; }
+extern "C" __attribute__((weak)) void register_generated_vu() { g_generated_code_missing = true; }
 
 namespace {
 
@@ -56,7 +58,7 @@ constexpr std::uint32_t kAudioRate = 48000;
 constexpr std::int64_t kAudioWriteTimeoutNs = 50'000'000;
 constexpr std::size_t kGameStackBytes = std::size_t{64} << 20;
 
-// To logcat and to stderr (Android sends stderr to the log too).
+// To logcat (tag up_android).
 __attribute__((format(printf, 1, 2))) void logf(const char *format, ...) {
     char line[1024];
     va_list args;
@@ -64,7 +66,30 @@ __attribute__((format(printf, 1, 2))) void logf(const char *format, ...) {
     std::vsnprintf(line, sizeof line, format, args);
     va_end(args);
     __android_log_print(ANDROID_LOG_INFO, kTag, "%s", line);
-    std::fprintf(stderr, "%s\n", line);
+}
+
+// The runtime writes its messages with fprintf to stderr, and an app's stderr is not in logcat: a pipe takes stderr, and a thread
+// writes each line to logcat with the tag "ps2" (the in-app OS LOGCAT button shows it).
+void start_stderr_to_logcat() {
+    static bool started = false;
+    if (started) return;
+    started = true;
+    int fds[2];
+    if (pipe(fds) != 0) return;
+    if (dup2(fds[1], STDERR_FILENO) < 0) return;
+    std::thread([fd = fds[0]] {
+        char buf[1024];
+        std::string pending;
+        ssize_t n = 0;
+        while ((n = read(fd, buf, sizeof buf)) > 0) {
+            pending.append(buf, static_cast<std::size_t>(n));
+            std::size_t cut = 0;
+            while ((cut = pending.find('\n')) != std::string::npos) {
+                __android_log_write(ANDROID_LOG_INFO, "ps2", pending.substr(0, cut).c_str());
+                pending.erase(0, cut + 1);
+            }
+        }
+    }).detach();
 }
 
 // The stub notes: each stub logs once, so the log shows which functions the app called that this library does not do yet.
@@ -316,6 +341,7 @@ void *game_main(void *) {
 // The runtime's threads, the audio, the game's options. Called once, before the window is attached (as host/main.cpp does it).
 // Called with g.mutex held.
 void start_runtime_locked() {
+    start_stderr_to_logcat();
     if (ps2::os::env("PS2_GS_BACKEND").empty()) ps2::os::set_env("PS2_GS_BACKEND", "pcsx2");
     ps2::g_options.game_dir = g.cache_dir;
     ps2::g_options.program_path = g.cache_dir + "/" + g.boot_name;
@@ -329,6 +355,7 @@ void start_runtime_locked() {
     }
     register_generated_code();
     register_generated_vu();
+    if (g_generated_code_missing) logf("[boot] this library has no generated code for the game: only the live compiler can run");
     start_audio();
     ps2::set_audio_sink(audio_sink);
 }

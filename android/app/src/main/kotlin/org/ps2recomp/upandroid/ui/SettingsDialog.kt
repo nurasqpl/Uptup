@@ -981,7 +981,7 @@ class SettingsDialog(
                         val reader = BufferedReader(InputStreamReader(process.inputStream))
                         val sb = StringBuilder()
                         var line: String?
-                        val tags = listOf("pcsx2", "GodHand", "ps2", "vulkan", "recomp", "DEBUG", "AndroidRuntime", "fatal")
+                        val tags = listOf("pcsx2", "GodHand", "ps2", "up_android", "vulkan", "recomp", "DEBUG", "AndroidRuntime", "fatal")
                         while (reader.readLine().also { line = it } != null) {
                             val l = line ?: continue
                             if (tags.any { l.contains(it, ignoreCase = true) }) {
