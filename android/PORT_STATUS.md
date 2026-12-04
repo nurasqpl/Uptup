@@ -57,3 +57,12 @@ Checked:
 
 Not checked yet: anything that links or runs. The glue, the GS seam of our runtime, the JNI, the Gradle wiring and the
 APK are still to do. The APK has not been built.
+
+## pcsx2gs host glue: links (CI run 47306509530)
+
+- `android/app/src/main/cpp/pcsx2gs/glue/host_glue.cpp` defines the 88 host symbols of `HOST_SYMBOLS.txt` (most as empty
+  functions on purpose: no captures, dumps, in-game menu, crash reports, VM state).
+- Link probe with `--whole-archive` of `pcsx2_gs` and `--no-undefined`: exit 0, no undefined symbols.
+- Not done: the C entry point of the GS (`pcsx2gs_get_api`, the table of `open`, `gif`, `vsync`, ... from the
+  pcsx2gs API) that connects our runtime's GS seam to PCSX2's GS; the JNI layer and the window/settings setters
+  (`pcsx2gs_glue_set_window`, `pcsx2gs_glue_set_vertical_frequency` exist, nothing calls them yet); the APK.
