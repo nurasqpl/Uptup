@@ -98,3 +98,12 @@
 4. PCSX2-данные в `assets/resources` (`GameIndex.yaml`, `RedumpDatabase.yaml`, BIOS datfile, `shaders`, `sounds`, `game_controller_db.txt`):
    нужны ли нативному слою, не проверено. Шейдеры нужны только если `pcsx2gs` будет использоваться.
 5. Брендинг God Hand в именах (`godhand_settings`, теги логов `GodHand*`, `dialog_god_hand_bg`, `Theme.GodHandFullscreenDialog`): оставлено, переименование отдельным шагом.
+
+## Решение по GS (2026-12-04)
+
+Выбран `pcsx2gs` (рендерер PCSX2 из God Hand), а не наш `runtime/src/gs/gpu` (18 927 строк, на телефоне падал при создании поверхности и не проверен на Android).
+Основание: `pcsx2gs` — это полный рендерер PCSX2 (Vulkan и OpenGL/EGL, HW и SW), а не собственная реализация; наш путь не доказал работоспособность на устройстве.
+Факты из клона God Hand: `pcsx2gs` собирается из `thirdparty/psx2_android_ref/pcsx2/GS` (~4,4 МБ, 177 файлов) и `common` (~1,3 МБ); весь `psx2_android_ref` — 355 МБ, брать целиком нельзя.
+Лицензия: PCSX2 — GPL-3. APK с `pcsx2gs` подпадает под GPL-3 (см. вопрос о лицензии).
+Порядок: 1) скрипт `scripts/fetch_pcsx2gs.sh` скачивает PCSX2 с закреплённым коммитом и копирует только нужные каталоги (как `fetch_wgpu.sh`), в git не кладём; 2) мост `gif.cpp` → `pcsx2gs_api.h`; 3) CMake.
+Качество не измерено: выбор основан на чтении кода и на том, что рендерер PCSX2 — референс точности.
