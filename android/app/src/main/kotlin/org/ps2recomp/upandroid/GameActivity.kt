@@ -1,4 +1,4 @@
-package org.ps2recomp.up
+package org.ps2recomp.upandroid
 
 import android.app.AlertDialog
 import android.content.Context
@@ -20,8 +20,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import org.ps2recomp.up.ui.SettingsDialog
-import org.ps2recomp.up.ui.TouchControllerOverlay
+import org.ps2recomp.upandroid.ui.SettingsDialog
+import org.ps2recomp.upandroid.ui.TouchControllerOverlay
 import kotlin.math.abs
 
 class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
@@ -630,7 +630,6 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         val resolutionIdx = intent.getIntExtra("resolutionIdx", settings.resolutionIdx)
         val aspectIdx = intent.getIntExtra("aspectIdx", settings.aspectIdx)
         val fpsIdx = intent.getIntExtra("fpsIdx", settings.fpsIdx)
-        val frameskipIdx = intent.getIntExtra("frameskipIdx", settings.frameskipIdx)
         val hudLayoutIdx = intent.getIntExtra("hudLayoutIdx", settings.hudLayoutIdx)
         NativeBridge.setHudLayout(hudLayoutIdx)
 
@@ -648,7 +647,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         NativeBridge.setSpikeLoggingEnabled(settings.perfSpikeLoggingEnabled)
         NativeBridge.onSurfaceCreated(
             holder.surface, width, height,
-            rendererIdx, resolutionIdx, aspectIdx, fpsIdx, frameskipIdx
+            rendererIdx, resolutionIdx, aspectIdx, fpsIdx
         )
     }
 

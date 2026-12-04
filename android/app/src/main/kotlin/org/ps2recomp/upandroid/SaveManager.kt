@@ -1,4 +1,4 @@
-package org.ps2recomp.up
+package org.ps2recomp.upandroid
 
 import android.content.Context
 import android.content.Intent

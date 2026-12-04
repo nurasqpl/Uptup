@@ -1,4 +1,4 @@
-package org.ps2recomp.up.ui
+package org.ps2recomp.upandroid.ui
 
 import android.content.Context
 import android.graphics.Typeface

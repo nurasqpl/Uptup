@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace = "org.ps2recomp.up"
+    namespace = "org.ps2recomp.upandroid"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "org.ps2recomp.up"
+        applicationId = "org.ps2recomp.upandroid"
         minSdk = 26
         targetSdk = 35
         versionCode = 6

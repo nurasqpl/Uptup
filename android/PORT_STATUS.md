@@ -1,7 +1,7 @@
 # Up on Android: port status
 
 Shell: Kotlin/Gradle/manifest/resources taken from `godhand-android-port` (commit 138daa01), package renamed to
-`org.ps2recomp.up`. The God Hand native code (`app/src/main/cpp`, `runtime/ps2xRuntime`, `generated/`) is NOT
+`org.ps2recomp.upandroid`. The God Hand native code (`app/src/main/cpp`, `runtime/ps2xRuntime`, `generated/`) is NOT
 taken: the native side is ours (`runtime/`, `recomp/`). Feature scope and the kept/removed function list are in
 `PORT_SCOPE.md`.
 

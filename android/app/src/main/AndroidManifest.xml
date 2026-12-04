@@ -10,7 +10,7 @@
         android:allowBackup="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="GodHandAndroid"
+        android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:appCategory="game"
@@ -18,7 +18,7 @@
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.GodHandAndroid">
         <activity
-            android:name="org.ps2recomp.up.MainActivity"
+            android:name="org.ps2recomp.upandroid.MainActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape">
             <intent-filter>
@@ -28,7 +28,7 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="org.ps2recomp.up.GameActivity"
+            android:name="org.ps2recomp.upandroid.GameActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection" />

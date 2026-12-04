@@ -6,7 +6,7 @@
 #   output: build/android-<game>/ps2-<game>.apk, a debug-signed arm64 app; android/README.md says how to install it and where
 #   the disc goes.
 #
-# The app is the Kotlin app of android/ (org.ps2recomp.up). Its native part is libup_android.so (CMake target up_android,
+# The app is the Kotlin app of android/ (org.ps2recomp.upandroid). Its native part is libup_android.so (CMake target up_android,
 # PS2_JNI=ON): the runtime, the game's generated code and PCSX2's GS (pcsx2gs, PS2_PCSX2GS=ON) in one process. The PCSX2 GS
 # sources come from scripts/fetch_pcsx2gs.sh (pinned), the wgpu-native headers from scripts/fetch_wgpu.sh.
 set -e

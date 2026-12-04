@@ -1,5 +1,5 @@
 // app/src/main/kotlin/com/owaissseeee/godhand/ui/SettingsDialog.kt
-package org.ps2recomp.up.ui
+package org.ps2recomp.upandroid.ui
 
 import android.app.Dialog
 import android.content.ClipData
@@ -17,10 +17,10 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.*
-import org.ps2recomp.up.NativeBridge
-import org.ps2recomp.up.R
-import org.ps2recomp.up.SaveManager
-import org.ps2recomp.up.SettingsRepository
+import org.ps2recomp.upandroid.NativeBridge
+import org.ps2recomp.upandroid.R
+import org.ps2recomp.upandroid.SaveManager
+import org.ps2recomp.upandroid.SettingsRepository
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -180,7 +180,7 @@ class SettingsDialog(
             letterSpacing = 0.08f
         }
         tabSubtitleTv = TextView(context).apply {
-            text = "Configure resolution, renderer, and frameskip engine"
+            text = "Configure renderer, resolution, aspect ratio and framerate"
             textSize = 10.5f
             setTextColor(0xFF94A3B8.toInt())
         }
@@ -311,7 +311,7 @@ class SettingsDialog(
         when (activeTab) {
             0 -> {
                 tabTitleTv.text = "GRAPHICS"
-                tabSubtitleTv.text = "Renderer, internal resolution, aspect ratio, framerate & Ultra Potato mode"
+                tabSubtitleTv.text = "Renderer, internal resolution, aspect ratio, framerate"
             }
             1 -> {
                 tabTitleTv.text = "CONTROLS"
@@ -408,20 +408,6 @@ class SettingsDialog(
             settings.fpsIdx = pos
             if (isMidGame) {
                 NativeBridge.setFpsMode(pos)
-            }
-        }
-
-        addSpinnerRow(
-            "Frameskip Engine",
-            listOf(
-                "Off (Full 1:1 Rendering - Default)",
-                "Skip 1 Frame (Mild Potato Boost)"
-            ),
-            settings.frameskipIdx
-        ) { pos ->
-            settings.frameskipIdx = pos
-            if (isMidGame) {
-                NativeBridge.setFrameskipMode(pos)
             }
         }
 
@@ -632,7 +618,7 @@ class SettingsDialog(
             listOf(
                 "Real-time (Lowest Latency - High-End Chips)",
                 "Balanced (Zero Crackle - Recommended)",
-                "Safe Headroom Buffer (Helio G35 / Low-End Potato Cores)"
+                "Safe Headroom Buffer (Helio G35 / Low-End Cores)"
             ),
             settings.audioSchedulingIdx
         ) { pos ->
@@ -947,7 +933,7 @@ class SettingsDialog(
         fun fetchSessionLogs() {
             val logs = NativeBridge.getSessionSpikeLog()
             if (logs.isNullOrBlank()) {
-                logView.text = "[SESSION FREEZE & SPIKE LOG]\nNo performance spikes or engine freezes recorded in this session.\nGod Hand engine is running at full console speed."
+                logView.text = "[SESSION SPIKE LOG]\nThe spike detector is not connected on Android yet: there is no log to show."
             } else {
                 logView.text = "[SESSION FREEZE & SPIKE LOG - PERSISTENT]\n" + logs
             }

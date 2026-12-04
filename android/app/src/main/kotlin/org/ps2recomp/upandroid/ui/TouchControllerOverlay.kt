@@ -1,5 +1,5 @@
 // app/src/main/kotlin/com/lasvola/godhand/ui/TouchControllerOverlay.kt
-package org.ps2recomp.up.ui
+package org.ps2recomp.upandroid.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -22,9 +22,9 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
-import org.ps2recomp.up.HapticController
-import org.ps2recomp.up.NativeBridge
-import org.ps2recomp.up.SettingsRepository
+import org.ps2recomp.upandroid.HapticController
+import org.ps2recomp.upandroid.NativeBridge
+import org.ps2recomp.upandroid.SettingsRepository
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
@@ -1191,7 +1191,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
 
 /**
  * Handles discovery, decoding, and caching of custom .png textures for on-screen touch controls.
- * Users can drop custom PNGs into Android/data/org.ps2recomp.up/files/touch_textures/
+ * Users can drop custom PNGs into Android/data/org.ps2recomp.upandroid/files/touch_textures/
  * to completely skin each button in-game!
  */
 class CustomTouchTextureManager(private val context: Context) {

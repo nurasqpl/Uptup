@@ -1,4 +1,4 @@
-// up_android: the JNI library of the Up port. The Kotlin app (org.ps2recomp.up.NativeBridge) loads it; the runtime and PCSX2's GS
+// up_android: the JNI library of the Up port. The Kotlin app (org.ps2recomp.upandroid.NativeBridge) loads it; the runtime and PCSX2's GS
 // (pcsx2gs_bridge) run in the same process. Decision and scope: android/PORT_STATUS.md, "JNI and boot".
 //
 // Implemented: disc (read from the file descriptor the app gives), boot and run, window (ANativeWindow) and presentation through the
@@ -356,7 +356,7 @@ extern "C" {
 
 // ---- Disc ----
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_extractAndCacheIsoFromFd(JNIEnv *env, jobject, jint fd, jstring out_dir,
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_extractAndCacheIsoFromFd(JNIEnv *env, jobject, jint fd, jstring out_dir,
                                                                                       jobject progress) {
     const std::string dir = to_std(env, out_dir);
     report(env, progress, 12, "Reading the disc", "[ISO] Reading the disc through the file descriptor");
@@ -397,15 +397,15 @@ JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_extractAndCacheIso
     return JNI_TRUE;
 }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_buildAfsFastIndex(JNIEnv *, jobject, jstring) { stub("buildAfsFastIndex"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_buildAfsFastIndex(JNIEnv *, jobject, jstring) { stub("buildAfsFastIndex"); }
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_unpackImsArchive(JNIEnv *, jobject, jstring) {
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_unpackImsArchive(JNIEnv *, jobject, jstring) {
     // The runtime reads the disc's own files (the IRX modules included), so nothing is unpacked here.
     stub("unpackImsArchive");
     return JNI_FALSE;
 }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setGameCacheDirectory(JNIEnv *env, jobject, jstring path) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setGameCacheDirectory(JNIEnv *env, jobject, jstring path) {
     const std::string dir = to_std(env, path);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
@@ -418,7 +418,7 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setGameCacheDirectory(
 // ---- Pad and vibration ----
 
 // The button mask is the PS2 layout (Select 0x0001 ... Square 0x8000); the sticks are -1..1 with 0 in the middle.
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_updatePadState(JNIEnv *, jobject, jint mask, jfloat lx, jfloat ly, jfloat rx,
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_updatePadState(JNIEnv *, jobject, jint mask, jfloat lx, jfloat ly, jfloat rx,
                                                                          jfloat ry) {
     auto axis = [](float v) -> std::uint8_t {
         const float clamped = std::clamp(v, -1.0f, 1.0f);
@@ -431,23 +431,23 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_updatePadState(JNIEnv 
     ps2::set_pad_axis(3, axis(ly), 0);  // left y
 }
 
-JNIEXPORT jint JNICALL Java_org_ps2recomp_up_NativeBridge_getPadVibrationState(JNIEnv *, jobject) {
+JNIEXPORT jint JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPadVibrationState(JNIEnv *, jobject) {
     return static_cast<jint>(ps2::pad_rumble(0));
 }
 
 // ---- Audio ----
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioMuted(JNIEnv *, jobject, jboolean muted) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAudioMuted(JNIEnv *, jobject, jboolean muted) {
     g.muted.store(muted == JNI_TRUE);
 }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioVolume(JNIEnv *, jobject, jfloat volume) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAudioVolume(JNIEnv *, jobject, jfloat volume) {
     g.volume.store(std::clamp(volume, 0.0f, 2.0f));
 }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioConfig(JNIEnv *, jobject, jint, jint) { stub("setAudioConfig"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAudioConfig(JNIEnv *, jobject, jint, jint) { stub("setAudioConfig"); }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioChannelVolumes(JNIEnv *, jobject, jfloat master, jfloat, jfloat, jfloat) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAudioChannelVolumes(JNIEnv *, jobject, jfloat master, jfloat, jfloat, jfloat) {
     // Only the master volume is applied: the per-channel volumes need the game's sound categories, which the runtime does not have.
     g.volume.store(std::clamp(master, 0.0f, 2.0f));
     stub("setAudioChannelVolumes (bgm, sfx, voice)");
@@ -455,7 +455,7 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioChannelVolumes
 
 // ---- Save states (the game's state at a frame boundary) ----
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_saveState(JNIEnv *env, jobject, jint slot, jstring dir) {
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_saveState(JNIEnv *env, jobject, jint slot, jstring dir) {
     const std::string folder = to_std(env, dir);
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
@@ -463,13 +463,13 @@ JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_saveState(JNIEnv *
     return state_operation(false, path) ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_loadState(JNIEnv *env, jobject, jint slot, jstring dir) {
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_loadState(JNIEnv *env, jobject, jint slot, jstring dir) {
     const std::string path = to_std(env, dir) + "/state" + std::to_string(slot) + ".ps2state";
     if (!std::filesystem::exists(path)) return JNI_FALSE;
     return state_operation(true, path) ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getStateInfo(JNIEnv *env, jobject, jint slot, jstring dir) {
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getStateInfo(JNIEnv *env, jobject, jint slot, jstring dir) {
     const std::string path = to_std(env, dir) + "/state" + std::to_string(slot) + ".ps2state";
     if (!std::filesystem::exists(path)) return nullptr;
     return env->NewStringUTF(("slot " + std::to_string(slot)).c_str());
@@ -477,46 +477,45 @@ JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getStateInfo(JNIEnv
 
 // ---- Settings the library does not use yet ----
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setFpsMode(JNIEnv *, jobject, jint) { stub("setFpsMode"); }
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setFrameskipMode(JNIEnv *, jobject, jint) { stub("setFrameskipMode"); }
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint) { stub("setResolutionScale"); }
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIEnv *, jobject, jint) { stub("setFpsMode"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint) { stub("setResolutionScale"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
 
 // ---- HUD statistics (not measured yet: the app shows nothing) ----
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_getPerformanceStats(JNIEnv *, jobject, jfloatArray, jfloatArray) {
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPerformanceStats(JNIEnv *, jobject, jfloatArray, jfloatArray) {
     stub("getPerformanceStats");
     return JNI_FALSE;
 }
 
-JNIEXPORT jintArray JNICALL Java_org_ps2recomp_up_NativeBridge_getPerformanceThreadIds(JNIEnv *env, jobject) {
+JNIEXPORT jintArray JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPerformanceThreadIds(JNIEnv *env, jobject) {
     return env->NewIntArray(0);
 }
 
-JNIEXPORT jlong JNICALL Java_org_ps2recomp_up_NativeBridge_getLastFrameWorkDurationNanos(JNIEnv *, jobject) { return 0; }
+JNIEXPORT jlong JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getLastFrameWorkDurationNanos(JNIEnv *, jobject) { return 0; }
 
 // ---- Frame spike log (diagnostics) ----
 
-JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getLastSpikeReport(JNIEnv *, jobject) { return nullptr; }
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getLastSpikeReport(JNIEnv *, jobject) { return nullptr; }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setSpikeLoggingEnabled(JNIEnv *, jobject, jboolean enabled) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setSpikeLoggingEnabled(JNIEnv *, jobject, jboolean enabled) {
     g.spike_logging.store(enabled == JNI_TRUE);
 }
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_isSpikeLoggingEnabled(JNIEnv *, jobject) {
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_isSpikeLoggingEnabled(JNIEnv *, jobject) {
     return g.spike_logging.load() ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getSessionSpikeLog(JNIEnv *, jobject) { return nullptr; }
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getSessionSpikeLog(JNIEnv *, jobject) { return nullptr; }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_clearSessionSpikeLog(JNIEnv *, jobject) {}
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_clearSessionSpikeLog(JNIEnv *, jobject) {}
 
 // ---- Surface, frame state, device ----
 
 // The window: an ANativeWindow from the app's Surface. The first call starts the game; a later one (the app came back) attaches the new window.
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated(JNIEnv *env, jobject, jobject surface, jint width, jint height,
-                                                                           jint, jint, jint, jint, jint) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreated(JNIEnv *env, jobject, jobject surface, jint width, jint height,
+                                                                           jint, jint, jint, jint) {
     ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
     if (!window) {
         logf("[window] the surface has no native window");
@@ -551,7 +550,7 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated(JNIEn
     if (!g.started) start_game_locked();
 }
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceDestroyed(JNIEnv *, jobject) {
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceDestroyed(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(g.mutex);
     if (!g.window) return;
     ps2::detach_window();
@@ -560,12 +559,12 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceDestroyed(JNI
 }
 
 // The vibration of pad 0 in bits 21-36 (the app reads them so); the duration in bits 37 and up is not sent yet.
-JNIEXPORT jlong JNICALL Java_org_ps2recomp_up_NativeBridge_pollFrameState(JNIEnv *, jobject, jboolean can_rumble) {
+JNIEXPORT jlong JNICALL Java_org_ps2recomp_upandroid_NativeBridge_pollFrameState(JNIEnv *, jobject, jboolean can_rumble) {
     if (can_rumble != JNI_TRUE) return 0;
     return static_cast<jlong>(ps2::pad_rumble(0)) << 21;
 }
 
 // Device tier 1 (low) to 3 (high). Fixed at 2 until it is measured on the device.
-JNIEXPORT jint JNICALL Java_org_ps2recomp_up_NativeBridge_getDeviceTier(JNIEnv *, jobject) { return 2; }
+JNIEXPORT jint JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getDeviceTier(JNIEnv *, jobject) { return 2; }
 
 }  // extern "C"

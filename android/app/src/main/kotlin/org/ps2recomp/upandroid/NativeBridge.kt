@@ -1,4 +1,4 @@
-package org.ps2recomp.up
+package org.ps2recomp.upandroid
 
 import android.view.Surface
 
@@ -40,7 +40,6 @@ object NativeBridge {
 
     // FPS, frame skip, aspect ratio, resolution, HUD layout
     external fun setFpsMode(fpsIdx: Int)
-    external fun setFrameskipMode(mode: Int)
     external fun setAspectRatio(aspectIdx: Int)
     external fun setResolutionScale(resScaleIdx: Int)
     external fun setHudLayout(mode: Int)
@@ -58,7 +57,7 @@ object NativeBridge {
     external fun clearSessionSpikeLog()
 
     // Infrastructure: surface lifecycle, frame state, device defaults
-    external fun onSurfaceCreated(surface: Surface, width: Int, height: Int, rendererIdx: Int, resScaleIdx: Int, aspectIdx: Int, fpsIdx: Int, frameskipIdx: Int)
+    external fun onSurfaceCreated(surface: Surface, width: Int, height: Int, rendererIdx: Int, resScaleIdx: Int, aspectIdx: Int, fpsIdx: Int)
     external fun onSurfaceDestroyed()
     external fun pollFrameState(canRumble: Boolean): Long
     external fun getDeviceTier(): Int

@@ -1,4 +1,4 @@
-package org.ps2recomp.up
+package org.ps2recomp.upandroid
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -181,10 +181,6 @@ class SettingsRepository(context: Context) {
             return getSafeInt("fps_idx_v7", 0).coerceIn(0, 1)
         }
         set(value) = putInt("fps_idx_v7", value.coerceIn(0, 1))
-
-    var frameskipIdx: Int
-        get() = getSafeInt("frameskip_idx_v3", 0).coerceIn(0, 1) // 0: Off (Full 1:1 Rendering - Default), 1: Skip 1 Frame (Mild Potato Boost)
-        set(value) = putInt("frameskip_idx_v3", value.coerceIn(0, 1))
 
     // --- Audio Settings ---
     var audioSchedulingIdx: Int

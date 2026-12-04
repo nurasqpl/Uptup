@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GodHandAndroid"
+rootProject.name = "UpAndroid"
 include(":app")

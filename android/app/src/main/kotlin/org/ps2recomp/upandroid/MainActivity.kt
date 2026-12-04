@@ -1,5 +1,5 @@
 // app/src/main/kotlin/com/owaissseeee/godhand/MainActivity.kt
-package org.ps2recomp.up
+package org.ps2recomp.upandroid
 
 import android.app.Dialog
 import android.content.Intent
@@ -25,8 +25,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
-import org.ps2recomp.up.databinding.ActivityMainBinding
-import org.ps2recomp.up.ui.SettingsDialog
+import org.ps2recomp.upandroid.databinding.ActivityMainBinding
+import org.ps2recomp.upandroid.ui.SettingsDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -290,7 +290,6 @@ class MainActivity : ComponentActivity() {
             putExtra("aspectIdx", settings.aspectIdx)
             putExtra("hudLayoutIdx", settings.hudLayoutIdx)
             putExtra("fpsIdx", settings.fpsIdx)
-            putExtra("frameskipIdx", settings.frameskipIdx)
         }
         startActivity(intent)
     }

@@ -725,7 +725,7 @@ if(NOT EMSCRIPTEN)
     endif()
 endif()
 
-# The JNI library of the Up app (Android): libup_android.so, loaded by the Kotlin app (android/app/src/main/kotlin/org/ps2recomp/up).
+# The JNI library of the Up app (Android): libup_android.so, loaded by the Kotlin app (android/app/src/main/kotlin/org/ps2recomp/upandroid).
 # It holds the runtime and PCSX2's GS (pcsx2gs_bridge) in one process, and the game's generated code when PS2_GENERATED is set.
 # android/app/src/main/cpp/up_android/up_android.cpp; scripts/android.sh builds it and puts it in the APK's jniLibs.
 option(PS2_JNI "Android: build libup_android.so, the JNI library of the Kotlin app (android/app/src/main/cpp/up_android)" OFF)

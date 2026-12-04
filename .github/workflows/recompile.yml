@@ -382,8 +382,8 @@ jobs:
               echo "dex files in the APK: $(unzip -l "$apk" | grep -c -E 'classes[0-9]*[.]dex' || true)"
               echo "libup_android.so (stripped):"; readelf -h "$lib" | grep -E "Class|Machine|Type" || true
               echo "libup_android.so needs:"; readelf -d "$lib" | grep NEEDED || true
-              echo "libup_android.so exports the JNI surface:"; nm -D --defined-only "$lib" | grep -c "Java_org_ps2recomp_up_NativeBridge_" || true
-              echo "onSurfaceCreated:"; nm -D --defined-only "$lib" | grep -w Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated || echo "no onSurfaceCreated"
+              echo "libup_android.so exports the JNI surface:"; nm -D --defined-only "$lib" | grep -c "Java_org_ps2recomp_upandroid_NativeBridge_" || true
+              echo "onSurfaceCreated:"; nm -D --defined-only "$lib" | grep -w Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreated || echo "no onSurfaceCreated"
               echo "game code linked (register_generated_code is strong):"; nm -D --defined-only "$lib" | grep -w register_generated_code || echo "no register_generated_code (the live compiler only)"
             } > "$check/report.txt" 2>&1
             cat "$check/report.txt"
