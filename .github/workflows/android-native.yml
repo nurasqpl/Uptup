@@ -1,0 +1,73 @@
+name: android-native
+
+# Builds the native part of the Android app that is ready so far: the PCSX2 GS (pcsx2gs) for arm64, from the sources of
+# scripts/fetch_pcsx2gs.sh, with the Android NDK. Started by hand. The log goes to an artifact and to annotations, so a
+# failure can be read outside GitHub (the run's logs cannot be fetched from outside).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pcsx2gs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch the PCSX2 GS sources (pinned commit)
+        run: sh scripts/fetch_pcsx2gs.sh
+
+      - name: Install the Android NDK and Ninja
+        run: |
+          set -e
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q -o "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+          rm -rf "$sdk/cmdline-tools/latest"
+          mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$sdk/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          command -v ninja > /dev/null || sudo apt-get install -y ninja-build > /dev/null
+          ninja --version
+
+      - name: Build pcsx2_gs for arm64
+        run: |
+          mkdir -p build/android-native
+          log=build/android-native/build.log
+          set +e
+          (
+            set -e
+            cmake -S android/app/src/main/cpp -B build/android-native -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+              -DCMAKE_BUILD_TYPE=Release
+            ninja -k 0 -C build/android-native pcsx2_gs
+          ) > "$log" 2>&1
+          code=$?
+          set -e
+          echo "exit code $code; errors: $(grep -c -E 'error:' "$log" || true)"
+          if [ "$code" -ne 0 ]; then
+            # the first errors first: a message is cut at about 4 KB
+            grep -E "error:|FAILED|undefined reference" "$log" | head -n 40 | cut -c1-240 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            tail -n 60 "$log" | cut -c1-240 > "$log.tail"
+            exit "$code"
+          fi
+          tail -n 3 "$log"
+
+      - name: Upload the build log
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pcsx2gs-android-log-${{ github.run_id }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: build/android-native/build.log
