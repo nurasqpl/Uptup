@@ -220,6 +220,22 @@ u8* GetCodePtr(size_t offset)
 // Config (pcsx2/Config.h): the GS options. The defaults are the struct's own; these functions match PCSX2's meaning.
 // ---------------------------------------------------------------------------------------------------------------------
 Pcsx2Config::Pcsx2Config() = default;
+
+// Option groups: their constructors are declared in Config.h and defined in PCSX2's Config.cpp (not in the port).
+// The defaults are the in-class initializers of the structs.
+Pcsx2Config::AchievementsOptions::AchievementsOptions() = default;
+Pcsx2Config::CpuOptions::CpuOptions() = default;
+Pcsx2Config::DEV9Options::DEV9Options() = default;
+Pcsx2Config::EmulationSpeedOptions::EmulationSpeedOptions() = default;
+Pcsx2Config::FilenameOptions::FilenameOptions() = default;
+Pcsx2Config::GamefixOptions::GamefixOptions() = default;
+Pcsx2Config::PadOptions::PadOptions() = default;
+Pcsx2Config::ProfilerOptions::ProfilerOptions() = default;
+Pcsx2Config::SPU2Options::SPU2Options() = default;
+Pcsx2Config::SavestateOptions::SavestateOptions() = default;
+Pcsx2Config::SpeedhackOptions::SpeedhackOptions() = default;
+Pcsx2Config::USBOptions::USBOptions() = default;
+TraceLogFilters::TraceLogFilters() = default;
 Pcsx2Config EmuConfig;
 
 const char* Pcsx2Config::GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
