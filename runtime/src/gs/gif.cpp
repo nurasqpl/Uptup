@@ -400,6 +400,19 @@ void render_reset() {
 }
 
 void render(int path, const std::uint8_t *data, std::uint32_t qwc) {
+    if (gs::pcsx2::enabled()) {  // PCSX2's GS reads the tags itself, so the packet goes to it as it is (gs/pcsx2.cpp)
+        if (path & kTripFlag) {  // a depth trip's ticket: its bytes (only with a trip, which pcsx2 mode does not make)
+            gs::TripTicket ticket;
+            std::memcpy(&ticket, data, sizeof ticket);
+            const std::vector<std::uint8_t> &bytes = gs::trip_bytes(ticket);
+            if (bytes.size() >= static_cast<std::size_t>(qwc) * 16) gs::pcsx2::gif(path & 3, bytes.data(), qwc);
+            return;
+        }
+        // kEndPacket (a VU1 kick's end, end_runaway_kick) is not passed on yet: PCSX2 keeps its own tag state for path 1
+        if (path & kEndPacket) return;
+        gs::pcsx2::gif(path & 3, data, qwc);
+        return;
+    }
     gs::trace::g_path = path & 3;  // one store a message; the draw trace prints it with each shape
     if (path & kTripFlag) [[unlikely]] {
         path &= 3;

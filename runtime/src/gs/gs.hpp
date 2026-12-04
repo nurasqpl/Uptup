@@ -117,6 +117,28 @@ struct DisplayRegs {
 };
 DisplayRegs display_regs();
 
+// PCSX2's GS as the renderer (Android build with PS2_PCSX2GS; gs/pcsx2.cpp). Off unless the backend is configured: then the
+// GIF packets that gif.cpp would draw go to PCSX2's GS, which presents the picture at each vsync (present() and display() do
+// nothing; copy_frame() gives nothing). Set from init(): PS2_GS_BACKEND=pcsx2, PS2_PCSX2_SCALE, PS2_PCSX2_VSYNC.
+namespace pcsx2 {
+bool enabled();
+void configure(bool on, float scale, bool vsync);
+// gif.cpp: one packet of one path (1 to 3), the drawing thread (or the emulation thread without one).
+void gif(int path, const std::uint8_t *data, std::uint32_t qwc);
+// read_image: the next qwords of a local-to-host transfer, after flush_and_wait().
+void read(std::uint8_t *data, std::uint32_t qwords);
+// Emulation thread: an EE write of a privileged register (write_privileged), and the registers at a vblank (the CSR, IMR, BUSDIR and
+// SIGLBLID values the game would read). A vblank's snapshot waits for its vsync() on the drawing thread.
+void note_privileged(std::uint32_t address, std::uint64_t value);
+void note_vblank(std::uint64_t csr, std::uint64_t imr, std::uint64_t busdir, std::uint64_t siglblid);
+// The drawing thread (or the emulation thread without one): presents the field of the oldest vblank snapshot.
+void vsync();
+// Window: kind is WindowTarget::Kind (only Android is supported); surface is the ANativeWindow*.
+bool attach(int kind, void *surface, std::uint32_t width, std::uint32_t height);
+void resize(std::uint32_t width, std::uint32_t height);
+void detach();
+}
+
 bool display(std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height);
 bool display(const DisplayRegs &regs, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height);
 // Frame for hosts that draw it themselves, with interlaced fields blended like present(); may lag a frame.

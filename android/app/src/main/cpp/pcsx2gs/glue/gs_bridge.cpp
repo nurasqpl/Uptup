@@ -75,12 +75,44 @@ void close()
 	g_open = false;
 }
 
-void gif(const uint8_t* data, uint32_t qwc)
+void gif(uint32_t path, const uint8_t* data, uint32_t qwc)
 {
 	std::lock_guard<std::mutex> lock(g_mutex);
 	if (!g_open || !data || qwc == 0)
 		return;
-	GSgifTransfer(data, qwc);
+	switch (path)
+	{
+		case 1:
+		{
+			// GSgifTransfer1 reads a 16 KiB ring from the address addr to its end: copy the packet to the end of the
+			// ring, in pieces of at most 16 KiB.
+			static uint8_t ring[0x4000];
+			while (qwc > 0)
+			{
+				const uint32_t n = qwc < 0x400u ? qwc : 0x400u;
+				const uint32_t addr = 0x4000u - n * 16u;
+				std::memcpy(ring + addr, data, static_cast<size_t>(n) * 16u);
+				GSgifTransfer1(ring, addr);
+				data += static_cast<size_t>(n) * 16u;
+				qwc -= n;
+			}
+			break;
+		}
+		case 2:
+			GSgifTransfer2(const_cast<uint8_t*>(data), qwc);
+			break;
+		case 3:
+			GSgifTransfer(data, qwc);
+			break;
+		default:
+			break;
+	}
+}
+
+bool is_open()
+{
+	std::lock_guard<std::mutex> lock(g_mutex);
+	return g_open;
 }
 
 void vsync(const PrivRegs& regs)

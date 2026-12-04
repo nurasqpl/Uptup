@@ -559,6 +559,12 @@ void init() {
     if (built) return;
     build_tables();
     built = true;
+    // PS2_GS_BACKEND=pcsx2: PCSX2's GS draws (Android build with PS2_PCSX2GS); see gs/pcsx2.cpp
+    if (const char *backend = std::getenv("PS2_GS_BACKEND"); backend && std::strcmp(backend, "pcsx2") == 0) {
+        const char *scale = std::getenv("PS2_PCSX2_SCALE");
+        const char *vsync = std::getenv("PS2_PCSX2_VSYNC");
+        pcsx2::configure(true, scale ? static_cast<float>(std::atof(scale)) : 1.0f, vsync && std::atoi(vsync) != 0);
+    }
 #ifdef PS2_GPU
     const char *backend = std::getenv("PS2_GS");
     const gpu::Mode wanted = !backend || std::strcmp(backend, "gpu") == 0 ? gpu::Mode::primary : std::strcmp(backend, "both") == 0 ? gpu::Mode::mirror : gpu::Mode::off;
@@ -1460,6 +1466,7 @@ bool arm(const DownloadKey &, std::uint8_t *, std::uint32_t) { return false; }
 // Without g_mutex: any thread may ask at any time (gif::out on the vector thread, for every XGKICK while a trip is armed), and the
 // answer "no" is always safe (the real bytes go, and a touch of them makes them right first).
 bool trip_match(const std::uint8_t *data, std::uint32_t qwc, TripTicket &ticket) {
+    if (pcsx2::enabled()) return false;  // depth trips are the runtime's own GPU path
 #ifdef PS2_GPU
     if (!trip::g_armed_count.load(std::memory_order_acquire)) return false;
     const std::uint8_t *end = data + static_cast<std::size_t>(qwc) * 16;
@@ -1537,6 +1544,11 @@ void read_image(std::uint8_t *data, std::uint32_t qwords) {
     key.qwords = qwords;
     g_shadow.offset += qwords * 16;  // with one thread too: download_left follows it
     ++g_shadow_download.reads;
+    if (pcsx2::enabled()) {  // PCSX2's GS reads its own local memory: after the GIF queued so far has been drawn
+        flush_and_wait();
+        pcsx2::read(data, qwords);
+        return;
+    }
     if (!queue::active()) {
         render_read_image(data, qwords);
         return;
@@ -1655,6 +1667,7 @@ std::uint64_t read_privileged(std::uint32_t address) {
 }
 
 void write_privileged(std::uint32_t address, std::uint64_t value) {
+    if (pcsx2::enabled()) pcsx2::note_privileged(address, value);
     // in a run that uses PATH1's SIGNAL, FINISH and LABEL, a write to CSR, IMR or SIGLBLID acts on what was sent before it (gif.hpp)
     if (const std::uint32_t a = address & 0x1FF0u; gif::path1_live() && (a == 0x1000 || a == 0x1010 || a == 0x1080)) gif::deliver_path1_live();
     switch (address & 0x1FF0u) {
@@ -1727,12 +1740,15 @@ void vblank(bool start) {
     if (start) {
         g_odd_field = !g_odd_field;
         raise(8);
+        if (pcsx2::enabled())  // the registers of this vblank, for its vsync (the drawing thread presents it)
+            pcsx2::note_vblank(read_privileged(0x12001000), read_privileged(0x12001010), read_privileged(0x12001040), read_privileged(0x12001080));
         if (queue::active()) queue::post(queue::kVblank, static_cast<std::uint32_t>(frame_count()), 0, nullptr, 0);
         else {
             trace::frame_start(frame_count());
 #ifdef PS2_GPU
             if (gpu_on()) gpu::flush();
 #endif
+            if (pcsx2::enabled()) pcsx2::vsync();
         }
     }
 }
@@ -1740,6 +1756,8 @@ void vblank(bool start) {
 bool interlaced_odd_field() { return g_odd_field; }
 
 bool attach_window(int kind, void *display, std::uint64_t window, void *surface, const char *selector, std::uint32_t width, std::uint32_t height) {
+    init();  // reads PS2_GS_BACKEND before the choice of renderer below
+    if (pcsx2::enabled()) return pcsx2::attach(kind, surface, width, height);
 #ifdef PS2_GPU
     if (gpu::mode() != gpu::Mode::primary) return false;
     const gpu::SurfaceTarget target{static_cast<gpu::SurfaceTarget::Kind>(kind), display, window, surface, selector, width, height};
@@ -1751,6 +1769,10 @@ bool attach_window(int kind, void *display, std::uint64_t window, void *surface,
 }
 
 void resize_window(std::uint32_t width, std::uint32_t height) {
+    if (pcsx2::enabled()) {
+        pcsx2::resize(width, height);
+        return;
+    }
 #ifdef PS2_GPU
     gpu::resize_surface(width, height);
 #else
@@ -1759,6 +1781,10 @@ void resize_window(std::uint32_t width, std::uint32_t height) {
 }
 
 void detach_window() {
+    if (pcsx2::enabled()) {
+        pcsx2::detach();
+        return;
+    }
 #ifdef PS2_GPU
     gpu::detach_surface();
 #endif
@@ -1777,6 +1803,7 @@ DisplayRegs display_regs() { return DisplayRegs{g_pmode, g_smode2, {g_dispfb[0],
 bool present() { return present(display_regs()); }
 
 bool present(const DisplayRegs &r) {
+    if (pcsx2::enabled()) return true;  // PCSX2's GS presents at its vsync
 #ifdef PS2_GPU
     if (!gpu::has_surface()) return false;
     const int circuit = (r.pmode & 2u) ? 1 : (r.pmode & 1u) ? 0 : -1;
@@ -1796,6 +1823,7 @@ bool present(const DisplayRegs &r) {
 bool display(std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) { return display(display_regs(), rgba, width, height); }
 
 bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
+    if (pcsx2::enabled()) return false;  // the picture is PCSX2's; not read back yet
     const int circuit = (r.pmode & 2u) ? 1 : (r.pmode & 1u) ? 0 : -1;
     if (circuit < 0) return false;
     const std::uint64_t fb = r.dispfb[circuit], disp = r.display[circuit];
@@ -1860,6 +1888,7 @@ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32
 bool copy_frame(std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) { return copy_frame(display_regs(), rgba, width, height); }
 
 bool copy_frame(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
+    if (pcsx2::enabled()) return false;
     static std::vector<std::uint32_t> previous;
     bool got = false;
 #ifdef PS2_GPU
@@ -1972,6 +2001,7 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
 #ifdef PS2_GPU
             if (gpu_on()) gpu::flush();
 #endif
+            if (pcsx2::enabled()) pcsx2::vsync();
             break;
         case queue::kPresent: {
             DisplayRegs regs;

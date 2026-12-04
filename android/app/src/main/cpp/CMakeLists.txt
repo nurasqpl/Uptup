@@ -95,6 +95,10 @@ target_link_libraries(pcsx2_gs PUBLIC pcsx2_common pcsx2_fmt pcsx2_imgui cpuinfo
     android log vulkan EGL GLESv3 z)
 
 # Link probe (not in the APK): shows the symbols the GS needs from its host. Built by the android-native workflow.
+# The port's bridge to PCSX2's GS and the host glue, linked into the runtime with PS2_PCSX2GS (the root CMakeLists.txt)
+add_library(pcsx2gs_bridge STATIC pcsx2gs/glue/host_glue.cpp pcsx2gs/glue/gs_bridge.cpp)
+target_link_libraries(pcsx2gs_bridge PRIVATE pcsx2_flags)
+target_link_libraries(pcsx2gs_bridge PUBLIC pcsx2_gs)
 add_library(pcsx2gs_probe SHARED pcsx2gs/probe.cpp pcsx2gs/glue/host_glue.cpp pcsx2gs/glue/gs_bridge.cpp)
 # --whole-archive: a static library gives only the objects that something references; the probe must pull in all of GS
 target_link_libraries(pcsx2gs_probe PRIVATE pcsx2_flags "-Wl,--whole-archive" pcsx2_gs "-Wl,--no-whole-archive")

@@ -96,6 +96,7 @@ else()
         runtime/src/ipu/ipu.cpp
         runtime/src/gs/gs.cpp
         runtime/src/gs/gif.cpp
+        runtime/src/gs/pcsx2.cpp
         runtime/src/gs/queue.cpp
         runtime/src/gs/raster.cpp
         runtime/src/iop/cpu.cpp
@@ -245,6 +246,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     if(PS2_ANDROID_GPU)
         set(PS2_GS_WGPU_ROOT "${PS2_WGPU_ANDROID_DIR}")
     endif()
+endif()
+# PCSX2's GS as the renderer (Android): runtime/src/gs/pcsx2.cpp draws with it when PS2_GS_BACKEND=pcsx2. The GS and the port's
+# glue are built from android/app/src/main/cpp (its CMakeLists.txt, pcsx2gs_bridge), so this is for the Android build only.
+option(PS2_PCSX2GS "Android: link PCSX2's GS (pcsx2gs, android/app/src/main/cpp) into the runtime" OFF)
+if(PS2_PCSX2GS)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+        message(FATAL_ERROR "PS2_PCSX2GS is for the Android build (CMAKE_SYSTEM_NAME is ${CMAKE_SYSTEM_NAME})")
+    endif()
+    if(PS2_PREBUILT)
+        message(FATAL_ERROR "PS2_PCSX2GS needs the runtime built from source: leave PS2_RUNTIME_LIB empty")
+    endif()
+    # EXCLUDE_FROM_ALL: the GS's own targets are built only as dependencies of the runtime (pcsx2gs_probe is not built)
+    add_subdirectory("${CMAKE_SOURCE_DIR}/android/app/src/main/cpp" "${CMAKE_BINARY_DIR}/pcsx2gs" EXCLUDE_FROM_ALL)
+    target_compile_definitions(ps2runtime PRIVATE PS2_PCSX2GS=1)
+    target_include_directories(ps2runtime PRIVATE "${CMAKE_SOURCE_DIR}/android/app/src/main/cpp/pcsx2gs/glue")
+    target_link_libraries(ps2runtime PUBLIC pcsx2gs_bridge)
 endif()
 set(PS2_GPU_BUILD OFF)
 if(EMSCRIPTEN)

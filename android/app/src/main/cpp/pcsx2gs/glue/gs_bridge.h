@@ -39,8 +39,12 @@ void set_folders(const char* resources, const char* cache);
 bool open(const OpenParams& params);
 void close();
 
-// GIF data in stream order, whole qwords. A tag may continue into the next call.
-void gif(const uint8_t* data, uint32_t qwc);
+// GIF data of one path (1 = VU1 path, 2 = VIF path 2, 3 = PATH3), whole qwords. A tag may continue into the next
+// call. Each path keeps its own tag state in the GS, so the paths must not be mixed into one call.
+void gif(uint32_t path, const uint8_t* data, uint32_t qwc);
+
+// True between open() and close().
+bool is_open();
 
 // End of a field: copies the registers into the GS register block, composes the image and presents it.
 void vsync(const PrivRegs& regs);
