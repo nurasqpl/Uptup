@@ -29,7 +29,6 @@
         </activity>
         <activity
             android:name="org.ps2recomp.up.GameActivity"
-            android:process=":game"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection" />
