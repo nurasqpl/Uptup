@@ -324,8 +324,8 @@ jobs:
             games/${{ env.GAME_NAME }}/report-port.log
             games/${{ env.GAME_NAME }}/report-pictures
 
-      # The APK: SDL2 2.32.10 activity, libmain.so (the recompiled game, software drawing: PS2_GS=cpu), libSDL2.so. The disc and
-      # the game folder are not in it: android/README.md says where they go on the device.
+      # The APK: the Kotlin app of android/ with libup_android.so (the runtime, the game's generated code and PCSX2's GS, scripts/android.sh).
+      # The disc is not in it: the app reads it from the file the user picks (android/README.md).
       - name: Set up Java for the Android build
         if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
         uses: actions/setup-java@v5
@@ -376,16 +376,15 @@ jobs:
             check="build/android-$GAME_NAME/apk-check"
             rm -rf "$check" && mkdir -p "$check"
             unzip -q "$apk" 'lib/*' 'classes*.dex' 'AndroidManifest.xml' -d "$check" || true
-            lib="$check/lib/arm64-v8a/libmain.so"
+            lib="$check/lib/arm64-v8a/libup_android.so"
             {
               echo "APK entries:"; unzip -l "$apk" || true
               echo "dex files in the APK: $(unzip -l "$apk" | grep -c -E 'classes[0-9]*[.]dex' || true)"
-              echo "SDL Java sources in the app folder: $(ls android/app/src/main/java/org/libsdl/app 2>/dev/null | wc -l)"
-              echo "compiled SDLActivity classes: $(find android/app/build -name 'SDLActivity*.class' 2>/dev/null | wc -l)"
-              echo "libmain.so (stripped):"; readelf -h "$lib" | grep -E "Class|Machine|Type" || true
-              echo "libmain.so needs:"; readelf -d "$lib" | grep NEEDED || true
-              echo "libmain.so exports SDL_main:"; nm -D --defined-only "$lib" | grep -w SDL_main || echo "no SDL_main"
-              echo "libSDL2.so exports SDL_Init:"; nm -D --defined-only "$check/lib/arm64-v8a/libSDL2.so" | grep -w SDL_Init || echo "no SDL_Init"
+              echo "libup_android.so (stripped):"; readelf -h "$lib" | grep -E "Class|Machine|Type" || true
+              echo "libup_android.so needs:"; readelf -d "$lib" | grep NEEDED || true
+              echo "libup_android.so exports the JNI surface:"; nm -D --defined-only "$lib" | grep -c "Java_org_ps2recomp_up_NativeBridge_" || true
+              echo "onSurfaceCreated:"; nm -D --defined-only "$lib" | grep -w Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated || echo "no onSurfaceCreated"
+              echo "game code linked (register_generated_code is strong):"; nm -D --defined-only "$lib" | grep -w register_generated_code || echo "no register_generated_code (the live compiler only)"
             } > "$check/report.txt" 2>&1
             cat "$check/report.txt"
           ) > "$log" 2>&1

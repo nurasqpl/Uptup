@@ -3,7 +3,7 @@ package org.ps2recomp.up
 import android.view.Surface
 
 // JNI surface of the Up port. The list and the reasons are in android/PORT_SCOPE.md (30 functions).
-// The native library is built by android/app/src/main/cpp (not written yet).
+// The native library is libup_android.so: android/app/src/main/cpp/up_android (scripts/android.sh, CMake target up_android).
 object NativeBridge {
     init {
         try {

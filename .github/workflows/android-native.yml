@@ -88,7 +88,7 @@ jobs:
       - name: Fetch the wgpu-native headers (the runtime names WebGPU types; scripts/android.sh does the same)
         run: sh scripts/fetch_wgpu.sh
 
-      - name: Build the runtime with PCSX2's GS (PS2_PCSX2GS=ON), arm64
+      - name: Build the runtime with PCSX2's GS and the JNI library (PS2_PCSX2GS=ON, PS2_JNI=ON), arm64
         run: |
           mkdir -p build/android-native
           log=build/android-native/runtime.log
@@ -98,8 +98,8 @@ jobs:
             cmake -S . -B build/runtime-pcsx2 -G Ninja \
               -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
-              -DCMAKE_BUILD_TYPE=Release -DPS2_PCSX2GS=ON
-            ninja -k 0 -C build/runtime-pcsx2 pcsx2gs_bridge ps2runtime
+              -DCMAKE_BUILD_TYPE=Release -DPS2_PCSX2GS=ON -DPS2_JNI=ON
+            ninja -k 0 -C build/runtime-pcsx2 pcsx2gs_bridge ps2runtime up_android
           ) > "$log" 2>&1
           code=$?
           set -e

@@ -1,0 +1,529 @@
+// up_android: the JNI library of the Up port. The Kotlin app (org.ps2recomp.up.NativeBridge) loads it; the runtime and PCSX2's GS
+// (pcsx2gs_bridge) run in the same process. Decision and scope: android/PORT_STATUS.md, "JNI and boot".
+//
+// Implemented: disc (read from the file descriptor the app gives), boot and run, window (ANativeWindow) and presentation through the
+// GS, pad buttons and axes, vibration, audio (AAudio, 48 kHz stereo), save and load state while the game runs, the Vulkan resources
+// folder for the GS. Everything else in NativeBridge is a stub that does nothing and says so once in the log (see the "stub" notes).
+
+#include <android/log.h>
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
+#include <aaudio/AAudio.h>
+#include <jni.h>
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdarg>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <mutex>
+#include <span>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include "pcsx2gs/glue/gs_bridge.h"
+#include "ps2/disc.hpp"
+#include "ps2/ee_live.hpp"
+#include "ps2/os.hpp"
+#include "ps2/state_request.hpp"
+#include "ps2/system.hpp"
+#include "ps2/vu_live.hpp"
+
+// The runtime's generated code (register_generated_code, register_generated_vu) is made per game and linked in by the APK build. Without
+// it the app runs the game with the live recompiler only; the weak default keeps the library linkable.
+extern "C" __attribute__((weak)) void register_generated_code() {}
+extern "C" __attribute__((weak)) void register_generated_vu() {}
+
+namespace {
+
+constexpr const char *kTag = "up_android";
+constexpr std::uint32_t kAudioRate = 48000;
+constexpr std::int64_t kAudioWriteTimeoutNs = 50'000'000;
+constexpr std::size_t kGameStackBytes = std::size_t{64} << 20;
+
+// To logcat and to stderr (Android sends stderr to the log too).
+__attribute__((format(printf, 1, 2))) void logf(const char *format, ...) {
+    char line[1024];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    __android_log_print(ANDROID_LOG_INFO, kTag, "%s", line);
+    std::fprintf(stderr, "%s\n", line);
+}
+
+// The stub notes: each stub logs once, so the log shows which functions the app called that this library does not do yet.
+void stub(const char *name) {
+    static std::mutex m;
+    static std::vector<std::string> seen;
+    std::lock_guard<std::mutex> lock(m);
+    if (std::find(seen.begin(), seen.end(), name) != seen.end()) return;
+    seen.emplace_back(name);
+    logf("[up_android] %s: not implemented in this library yet (see android/PORT_STATUS.md)", name);
+}
+
+struct State {
+    std::mutex mutex;  // the window, the cache folder, the disc, the program name
+    int disc_fd = -1;  // the descriptor the app gave (a dup of it is read by the runtime for the whole session)
+    std::string cache_dir;
+    std::string program;   // the boot program as the disc names it (argv[0] of the game)
+    std::string boot_name; // its file name in the cache folder
+    ANativeWindow *window = nullptr;
+    bool started = false;  // the game thread and the threads of the runtime are running
+
+    std::mutex audio_mutex;
+    AAudioStream *audio = nullptr;
+    std::vector<std::int16_t> scaled;
+    std::atomic<bool> muted{false};
+    std::atomic<float> volume{1.0f};
+
+    std::atomic<bool> spike_logging{false};
+};
+
+State g;
+
+// Save and load state run on the emulation thread at a frame boundary; the callback is a plain function pointer, so one waiter is kept.
+struct StateWait {
+    std::mutex m;
+    std::condition_variable cv;
+    bool done = false;
+    bool ok = false;
+};
+StateWait g_state_wait;
+std::mutex g_state_op_mutex;
+
+void on_state_done(bool, bool success) {
+    std::lock_guard<std::mutex> lock(g_state_wait.m);
+    g_state_wait.ok = success;
+    g_state_wait.done = true;
+    g_state_wait.cv.notify_all();
+}
+
+bool state_operation(bool loading, const std::string &path) {
+    std::lock_guard<std::mutex> op(g_state_op_mutex);
+    {
+        std::lock_guard<std::mutex> lock(g_state_wait.m);
+        g_state_wait.done = false;
+        g_state_wait.ok = false;
+    }
+    if (!ps2::request_state_operation(loading, path.c_str(), on_state_done)) {
+        logf("[state] cannot queue %s of %s", loading ? "load" : "save", path.c_str());
+        return false;
+    }
+    std::unique_lock<std::mutex> lock(g_state_wait.m);
+    if (!g_state_wait.cv.wait_for(lock, std::chrono::seconds(15), [] { return g_state_wait.done; })) {
+        logf("[state] %s of %s did not finish in 15 s (the game is not running?)", loading ? "load" : "save", path.c_str());
+        return false;
+    }
+    return g_state_wait.ok;
+}
+
+std::string to_std(JNIEnv *env, jstring value) {
+    if (!value) return {};
+    const char *chars = env->GetStringUTFChars(value, nullptr);
+    std::string out(chars ? chars : "");
+    if (chars) env->ReleaseStringUTFChars(value, chars);
+    return out;
+}
+
+// NativeBridge.ProgressListener.onNativeProgress(percent, stage, log); the listener may be absent.
+void report(JNIEnv *env, jobject listener, int percent, const char *stage, const std::string &line) {
+    if (!listener) return;
+    jclass cls = env->GetObjectClass(listener);
+    jmethodID method = cls ? env->GetMethodID(cls, "onNativeProgress", "(ILjava/lang/String;Ljava/lang/String;)V") : nullptr;
+    if (!method) {
+        env->ExceptionClear();
+        return;
+    }
+    jstring jstage = env->NewStringUTF(stage);
+    jstring jline = env->NewStringUTF(line.c_str());
+    env->CallVoidMethod(listener, method, static_cast<jint>(percent), jstage, jline);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(jstage);
+    env->DeleteLocalRef(jline);
+}
+
+// "cdrom0:\SLUS_215.03;1" -> "SLUS_215.03"
+std::string file_name_of(std::string program) {
+    const auto cut = program.find_last_of("\\/:");
+    if (cut != std::string::npos) program = program.substr(cut + 1);
+    const auto semi = program.find(';');
+    if (semi != std::string::npos) program = program.substr(0, semi);
+    return program;
+}
+
+// The disc is read with pread on a dup of the descriptor: the runtime asks for sectors on its own threads.
+bool open_disc(int fd) {
+    const int copy = dup(fd);
+    if (copy < 0) return false;
+    const off_t size = lseek(copy, 0, SEEK_END);
+    if (size <= 0) {
+        close(copy);
+        return false;
+    }
+    auto reader = [copy](std::uint64_t offset, void *out, std::size_t size_wanted) -> std::size_t {
+        std::size_t done = 0;
+        auto *bytes = static_cast<std::uint8_t *>(out);
+        while (done < size_wanted) {
+            const ssize_t n = pread(copy, bytes + done, size_wanted - done, static_cast<off_t>(offset + done));
+            if (n <= 0) break;
+            done += static_cast<std::size_t>(n);
+        }
+        return done;
+    };
+    if (!ps2::disc::open("disc", static_cast<std::uint64_t>(size), reader)) {
+        close(copy);
+        return false;
+    }
+    if (g.disc_fd >= 0) close(g.disc_fd);
+    g.disc_fd = copy;
+    return true;
+}
+
+// Volume and mute only: the channel volumes (bgm, sfx, voice) cannot be told apart in the sound the runtime mixes.
+void audio_sink(const std::int16_t *samples, std::size_t frames) {
+    std::lock_guard<std::mutex> lock(g.audio_mutex);
+    if (!g.audio) return;  // no output: the samples are dropped, the emulation keeps its pace
+    const float gain = g.muted.load() ? 0.0f : g.volume.load();
+    const std::int16_t *data = samples;
+    if (gain != 1.0f) {
+        g.scaled.resize(frames * 2);
+        for (std::size_t i = 0; i < frames * 2; ++i) {
+            const float v = std::clamp(samples[i] * gain, -32768.0f, 32767.0f);
+            g.scaled[i] = static_cast<std::int16_t>(v);
+        }
+        data = g.scaled.data();
+    }
+    std::size_t done = 0;
+    while (done < frames) {
+        const aaudio_result_t n = AAudioStream_write(g.audio, data + done * 2, static_cast<int32_t>(frames - done), kAudioWriteTimeoutNs);
+        if (n <= 0) break;  // nothing written within 50 ms: the rest of this block is dropped
+        done += static_cast<std::size_t>(n);
+    }
+}
+
+void start_audio() {
+    AAudioStreamBuilder *builder = nullptr;
+    if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) {
+        logf("[audio] AAudio is not available: no sound");
+        return;
+    }
+    AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setSampleRate(builder, static_cast<int32_t>(kAudioRate));
+    AAudioStreamBuilder_setChannelCount(builder, 2);
+    AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
+    AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStream *stream = nullptr;
+    const aaudio_result_t opened = AAudioStreamBuilder_openStream(builder, &stream);
+    AAudioStreamBuilder_delete(builder);
+    if (opened != AAUDIO_OK) {
+        logf("[audio] cannot open the output stream (%d): no sound", static_cast<int>(opened));
+        return;
+    }
+    AAudioStream_requestStart(stream);
+    std::lock_guard<std::mutex> lock(g.audio_mutex);
+    g.audio = stream;
+}
+
+// Pictures go to the window; the runtime decides what a picture is (the GS draws it, the presentation waits for the emulation).
+void present_loop() {
+    const std::function<void(const std::uint32_t *, std::uint32_t, std::uint32_t)> none;
+    const std::function<void()> nothing;
+    for (;;) {
+        if (ps2::render_pending(true, none, nothing, 8.0) == ps2::Rendered::idle) ps2::wait_render_work(4);
+    }
+}
+
+// The emulation thread: the same chain as host/main.cpp (load the disc's ELF, the live compilers, boot, run).
+void *game_main(void *) {
+    std::vector<std::uint8_t> elf;
+    const std::string path = g.cache_dir + "/" + g.boot_name;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        logf("[boot] %s is missing: the disc was not read", path.c_str());
+        return nullptr;
+    }
+    elf.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    logf("[boot] %s, %zu bytes", g.program.c_str(), elf.size());
+
+    const std::string vu_cache = g.cache_dir + "/vu1-live";
+    const std::string ee_cache = g.cache_dir + "/ee-live";
+    if (ps2::os::env("PS2_VU_LIVE") != "0") ps2::vu::live::start(vu_cache);
+    if (ps2::os::env("PS2_EE_LIVE") != "0") ps2::ee::live::start(elf, ee_cache, g.cache_dir);
+
+    std::uint32_t entry = 0;
+    if (!ps2::load_elf(elf, entry)) {
+        logf("[boot] cannot load %s", g.program.c_str());
+        return nullptr;
+    }
+    std::vector<std::uint8_t>().swap(elf);
+    ps2::boot(entry, {g.program});
+    const int result = ps2::run();
+    ps2::flush_memory_card();
+    logf("[run] the game ended with %d", result);
+    return nullptr;
+}
+
+// The runtime's threads, the audio, the game's options. Called once, before the window is attached (as host/main.cpp does it).
+// Called with g.mutex held.
+void start_runtime_locked() {
+    if (ps2::os::env("PS2_GS_BACKEND").empty()) ps2::os::set_env("PS2_GS_BACKEND", "pcsx2");
+    ps2::g_options.game_dir = g.cache_dir;
+    ps2::g_options.program_path = g.cache_dir + "/" + g.boot_name;
+    ps2::g_options.memcard_path = g.cache_dir + "/memcard.ps2";
+
+    ps2::init_graphics();
+    ps2::start_render_thread();
+    if (ps2::os::env("PS2_NO_VU_THREAD").empty()) {
+        ps2::start_vu_thread();
+        std::thread(ps2::run_vu_thread).detach();
+    }
+    register_generated_code();
+    register_generated_vu();
+    start_audio();
+    ps2::set_audio_sink(audio_sink);
+}
+
+// The emulation thread (64 MB stack, as the host's big stack) and the presentation loop. Called with g.mutex held, after the window.
+void start_game_locked() {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, kGameStackBytes);
+    pthread_t thread{};
+    const int rc = pthread_create(&thread, &attr, game_main, nullptr);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) {
+        logf("[boot] cannot start the emulation thread (%d)", rc);
+        return;
+    }
+    pthread_detach(thread);
+    std::thread(present_loop).detach();
+    g.started = true;
+}
+
+}  // namespace
+
+extern "C" {
+
+// ---- Disc ----
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_extractAndCacheIsoFromFd(JNIEnv *env, jobject, jint fd, jstring out_dir,
+                                                                                      jobject progress) {
+    const std::string dir = to_std(env, out_dir);
+    report(env, progress, 12, "Reading the disc", "[ISO] Reading the disc through the file descriptor");
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        if (!open_disc(fd)) {
+            logf("[ISO] cannot read the disc from fd %d", static_cast<int>(fd));
+            return JNI_FALSE;
+        }
+    }
+    std::string program;
+    std::string why;
+    std::vector<std::uint8_t> elf;
+    if (!ps2::disc::read_boot_elf(program, elf, why)) {
+        logf("[ISO] %s", why.c_str());
+        return JNI_FALSE;
+    }
+    const std::string name = file_name_of(program);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    {
+        std::ofstream out(dir + "/" + name, std::ios::binary | std::ios::trunc);
+        if (!out) return JNI_FALSE;
+        out.write(reinterpret_cast<const char *>(elf.data()), static_cast<std::streamsize>(elf.size()));
+    }
+    {
+        std::ofstream info(dir + "/boot.txt", std::ios::trunc);
+        info << name << '\n' << program << '\n';
+    }
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        g.cache_dir = dir;
+        g.boot_name = name;
+        g.program = program;
+    }
+    report(env, progress, 70, "Disc read", "[ISO] " + program + ", " + std::to_string(elf.size()) + " bytes");
+    logf("[ISO] %s extracted to %s (%zu bytes)", program.c_str(), dir.c_str(), elf.size());
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_buildAfsFastIndex(JNIEnv *, jobject, jstring) { stub("buildAfsFastIndex"); }
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_unpackImsArchive(JNIEnv *, jobject, jstring) {
+    // The runtime reads the disc's own files (the IRX modules included), so nothing is unpacked here.
+    stub("unpackImsArchive");
+    return JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setGameCacheDirectory(JNIEnv *env, jobject, jstring path) {
+    const std::string dir = to_std(env, path);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.cache_dir = dir;
+    // The GS reads its shaders from <cache>/resources (the app copies them there) and writes its caches to <cache>/gs-cache.
+    pcsx2gs_bridge::set_folders((dir + "/resources").c_str(), (dir + "/gs-cache").c_str());
+}
+
+// ---- Pad and vibration ----
+
+// The button mask is the PS2 layout (Select 0x0001 ... Square 0x8000); the sticks are -1..1 with 0 in the middle.
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_updatePadState(JNIEnv *, jobject, jint mask, jfloat lx, jfloat ly, jfloat rx,
+                                                                         jfloat ry) {
+    auto axis = [](float v) -> std::uint8_t {
+        const float clamped = std::clamp(v, -1.0f, 1.0f);
+        return static_cast<std::uint8_t>(std::lround((clamped + 1.0f) * 127.5f));
+    };
+    ps2::set_pad_buttons(static_cast<std::uint16_t>(mask & 0xFFFF), 0);
+    ps2::set_pad_axis(0, axis(rx), 0);  // right x
+    ps2::set_pad_axis(1, axis(ry), 0);  // right y
+    ps2::set_pad_axis(2, axis(lx), 0);  // left x
+    ps2::set_pad_axis(3, axis(ly), 0);  // left y
+}
+
+JNIEXPORT jint JNICALL Java_org_ps2recomp_up_NativeBridge_getPadVibrationState(JNIEnv *, jobject) {
+    return static_cast<jint>(ps2::pad_rumble(0));
+}
+
+// ---- Audio ----
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioMuted(JNIEnv *, jobject, jboolean muted) {
+    g.muted.store(muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioVolume(JNIEnv *, jobject, jfloat volume) {
+    g.volume.store(std::clamp(volume, 0.0f, 2.0f));
+}
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioConfig(JNIEnv *, jobject, jint, jint) { stub("setAudioConfig"); }
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAudioChannelVolumes(JNIEnv *, jobject, jfloat master, jfloat, jfloat, jfloat) {
+    // Only the master volume is applied: the per-channel volumes need the game's sound categories, which the runtime does not have.
+    g.volume.store(std::clamp(master, 0.0f, 2.0f));
+    stub("setAudioChannelVolumes (bgm, sfx, voice)");
+}
+
+// ---- Save states (the game's state at a frame boundary) ----
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_saveState(JNIEnv *env, jobject, jint slot, jstring dir) {
+    const std::string folder = to_std(env, dir);
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const std::string path = folder + "/state" + std::to_string(slot) + ".ps2state";
+    return state_operation(false, path) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_loadState(JNIEnv *env, jobject, jint slot, jstring dir) {
+    const std::string path = to_std(env, dir) + "/state" + std::to_string(slot) + ".ps2state";
+    if (!std::filesystem::exists(path)) return JNI_FALSE;
+    return state_operation(true, path) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getStateInfo(JNIEnv *env, jobject, jint slot, jstring dir) {
+    const std::string path = to_std(env, dir) + "/state" + std::to_string(slot) + ".ps2state";
+    if (!std::filesystem::exists(path)) return nullptr;
+    return env->NewStringUTF(("slot " + std::to_string(slot)).c_str());
+}
+
+// ---- Settings the library does not use yet ----
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setFpsMode(JNIEnv *, jobject, jint) { stub("setFpsMode"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setFrameskipMode(JNIEnv *, jobject, jint) { stub("setFrameskipMode"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint) { stub("setResolutionScale"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
+
+// ---- HUD statistics (not measured yet: the app shows nothing) ----
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_getPerformanceStats(JNIEnv *, jobject, jfloatArray, jfloatArray) {
+    stub("getPerformanceStats");
+    return JNI_FALSE;
+}
+
+JNIEXPORT jintArray JNICALL Java_org_ps2recomp_up_NativeBridge_getPerformanceThreadIds(JNIEnv *env, jobject) {
+    return env->NewIntArray(0);
+}
+
+JNIEXPORT jlong JNICALL Java_org_ps2recomp_up_NativeBridge_getLastFrameWorkDurationNanos(JNIEnv *, jobject) { return 0; }
+
+// ---- Frame spike log (diagnostics) ----
+
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getLastSpikeReport(JNIEnv *, jobject) { return nullptr; }
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_setSpikeLoggingEnabled(JNIEnv *, jobject, jboolean enabled) {
+    g.spike_logging.store(enabled == JNI_TRUE);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_up_NativeBridge_isSpikeLoggingEnabled(JNIEnv *, jobject) {
+    return g.spike_logging.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL Java_org_ps2recomp_up_NativeBridge_getSessionSpikeLog(JNIEnv *, jobject) { return nullptr; }
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_clearSessionSpikeLog(JNIEnv *, jobject) {}
+
+// ---- Surface, frame state, device ----
+
+// The window: an ANativeWindow from the app's Surface. The first call starts the game; a later one (the app came back) attaches the new window.
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceCreated(JNIEnv *env, jobject, jobject surface, jint width, jint height,
+                                                                           jint, jint, jint, jint, jint) {
+    ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
+    if (!window) {
+        logf("[window] the surface has no native window");
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (g.window) {
+        ps2::detach_window();
+        ANativeWindow_release(g.window);
+    }
+    g.window = window;
+    ps2::WindowTarget target;
+    target.kind = ps2::WindowTarget::Android;
+    target.surface = window;
+    target.width = static_cast<std::uint32_t>(width);
+    target.height = static_cast<std::uint32_t>(height);
+    if (g.cache_dir.empty() || g.boot_name.empty()) {
+        logf("[boot] no disc: choose the game first");
+        return;
+    }
+    if (!g.started) start_runtime_locked();
+    if (!ps2::attach_window(target)) logf("[window] the GS could not attach the window (%dx%d)", width, height);
+    if (!g.started) start_game_locked();
+}
+
+JNIEXPORT void JNICALL Java_org_ps2recomp_up_NativeBridge_onSurfaceDestroyed(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (!g.window) return;
+    ps2::detach_window();
+    ANativeWindow_release(g.window);
+    g.window = nullptr;
+}
+
+// The vibration of pad 0 in bits 21-36 (the app reads them so); the duration in bits 37 and up is not sent yet.
+JNIEXPORT jlong JNICALL Java_org_ps2recomp_up_NativeBridge_pollFrameState(JNIEnv *, jobject, jboolean can_rumble) {
+    if (can_rumble != JNI_TRUE) return 0;
+    return static_cast<jlong>(ps2::pad_rumble(0)) << 21;
+}
+
+// Device tier 1 (low) to 3 (high). Fixed at 2 until it is measured on the device.
+JNIEXPORT jint JNICALL Java_org_ps2recomp_up_NativeBridge_getDeviceTier(JNIEnv *, jobject) { return 2; }
+
+}  // extern "C"

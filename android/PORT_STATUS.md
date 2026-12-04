@@ -109,13 +109,38 @@ APK are still to do. The APK has not been built.
   the VU1 kick end (`kEndPacket`) is not passed on (PCSX2 keeps its own tag state for path 1); save states
   (`save_vram`/`load_vram`); OSD and the stats HUD; the GS reset on a runtime reset; speed (not measured).
 
-## JNI and boot: blocked, a decision is needed
+## JNI and boot: written, not run on a phone (variant A)
 
-- `NativeBridge.kt` loads `pcsx2gs` and `up_android`. The repository has neither target, and no JNI function
-  (`Java_org_ps2recomp_...`). So the Kotlin app cannot call the runtime at all.
-- The 30 `external fun`s include the God Hand shell's functions (`extractAndCacheIsoFromFd`, `buildAfsFastIndex`,
-  `unpackImsArchive`) and no game start. The game code (`generated/`) is produced by the recompile pipeline and built
-  into `libmain.so` through `scripts/android.sh`; nothing ties it to `GameActivity` yet.
-- So steps 2 (window and frequency setters from JNI) and 3 (JNI for the rest) need the boot design first: which library
-  holds the game, and how `GameActivity` starts it. Not built; no APK.
+The decision (variant A, the user's choice): `libup_android.so` is the JNI library of the Kotlin app. The runtime, the game's
+generated code and PCSX2's GS (`pcsx2gs_bridge`) are linked into it: one process, no SDL, no intent between two apps.
 
+- Source: `android/app/src/main/cpp/up_android/up_android.cpp`. CMake target `up_android` (root `CMakeLists.txt`, `PS2_JNI=ON`,
+  needs `PS2_PCSX2GS=ON`); `ps2game` (the generated code) is linked with `--whole-archive` when `PS2_GENERATED` is set.
+- Build: `scripts/android.sh <game>` fetches the GS sources and the wgpu headers, builds `up_android`, strips it into
+  `android/app/src/main/jniLibs/arm64-v8a/`, then `gradle :app:assembleDebug`. The native build is no longer in Gradle
+  (`externalNativeBuild` named the God Hand targets `godhand_android` and `pcsx2gs`, which do not exist here). NDK 27.2 as in CI.
+- Gradle's `ndkVersion` is 27.2.12479018 (the NDK the build installs).
+- The disc: `extractAndCacheIsoFromFd` reads the ISO through the file descriptor (`disc::open` with a `pread` reader), reads
+  the boot ELF (`read_boot_elf`), writes it to the cache folder with `boot.txt`. The disc stays open for the session.
+- The start: `onSurfaceCreated` makes the runtime once (`init_graphics`, the render and VU threads, AAudio 48 kHz stereo,
+  the audio sink), attaches the `ANativeWindow` (`WindowTarget::Android`), then starts the emulation thread (`load_elf`, `boot`,
+  `run`, with the live VU and EE compilers as `host/main.cpp` does) and the presentation loop (`render_pending`).
+- Shaders (decision): the GS reads its Vulkan shaders from `<cache>/resources`. `setGameCacheDirectory` calls
+  `pcsx2gs_bridge::set_folders(<cache>/resources, <cache>/gs-cache)`. The app copies the shaders there (`IsoCacheProcessor`).
+  `BAKE_SHADERS_IN_CPP` is not used. Before this, nothing called `set_folders`.
+- Pad: `updatePadState` takes the PS2 button layout (the same bits as `TouchControllerOverlay`), the sticks go to axes 0-3
+  (right x, right y, left x, left y). `pollFrameState` puts the motor value of pad 0 in bits 21-36.
+- Save and load state: `request_state_operation` (at a frame boundary, 15 s wait), files `state<slot>.ps2state` in the folder
+  the app gives.
+- Stubs (log once with "not implemented"): `buildAfsFastIndex`, `unpackImsArchive` (returns false: the runtime reads the disc's
+  own files), `setAudioConfig`, the per-channel volumes (only the master volume is applied), the FPS/frameskip/aspect/resolution/HUD
+  setters, the performance statistics, `getDeviceTier` (fixed at 2), the spike log (off, empty).
+
+Not checked yet:
+- CI: `android-native` builds `up_android` (no generated code: the weak defaults); `build_android` builds the APK with the
+  game's generated code. Neither has run on this code.
+- The disc's identity: `IsoCacheProcessor` still checks SHA-256 of `SLUS_215.03` (God Hand's ELF, 3,607,008 bytes) and the
+  `SLUS_215.03` name. Up's disc is not confirmed (see the PS2 symbols and the Drive image notes); the check has to change to the
+  disc the user has.
+- The device: the start, the window, the GS on Vulkan with the shaders copied, the sound, the speed. None measured.
+- The ELF is kept in the cache folder only; a new process needs the disc to be chosen again (the file descriptor is not kept).

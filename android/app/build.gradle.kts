@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "org.ps2recomp.up"
     compileSdk = 35
-    ndkVersion = "28.2.13676358"
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "org.ps2recomp.up"
@@ -18,35 +18,6 @@ android {
             abiFilters.clear()
             abiFilters.add("arm64-v8a")
         }
-
-        externalNativeBuild {
-            cmake {
-                targets("godhand_android", "pcsx2gs")
-                arguments += listOf(
-                    "-DANDROID_STL=c++_shared",
-                    "-DANDROID_ARM_NEON=TRUE",
-                    "-DCMAKE_BUILD_TYPE=Release"
-                )
-                cppFlags += listOf(
-                    "-std=c++20",
-                    "-O3",
-                    "-march=armv8-a+crc+simd",
-                    "-mtune=cortex-a53",
-                    "-ffast-math",
-                    "-fno-finite-math-only",
-                    "-fno-signed-zeros",
-                    "-fno-trapping-math",
-                    "-fno-math-errno",
-                    "-fomit-frame-pointer",
-                    "-fvisibility=hidden",
-                    "-fvisibility-inlines-hidden",
-                    "-mbranch-protection=none",
-                    "-finline-functions",
-                    "-fexceptions",
-                    "-frtti"
-                )
-            }
-        }
     }
 
     buildTypes {
@@ -54,25 +25,12 @@ android {
             isDebuggable = false
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug") // Debug signing for release testing
-            externalNativeBuild {
-                cmake {
-                    cFlags += listOf("-flto=thin")
-                    cppFlags += listOf("-flto=thin")
-                }
-            }
         }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1+"
-        }
     }
 
     packaging {
