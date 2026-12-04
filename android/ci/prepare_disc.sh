@@ -17,7 +17,10 @@ python3 -m venv "$venv" > "$out/venv.log" 2>&1 || fail "venv: $(reason "$out/ven
 [ -s "$out/disc.iso" ] || fail "gdown: empty file"
 case "$(head -c 15 "$out/disc.iso" | tr -d '\0')" in *'<!DOCTYPE'*|*'<html'*|*'<HTML'*) fail "Google Drive sent an HTML page: the link must be shared as 'anyone with the link'"; esac
 size=$(stat -c %s "$out/disc.iso")
-"$venv/bin/python" android/ci/extract_boot.py "$out/disc.iso" "$out" > "$out/extract.log" 2>&1 || fail "extract ($size bytes): $(reason "$out/extract.log")"
+# the md5 of the download: compared with the one Drive lists for the file (a different one means a different file)
+fingerprint="$size bytes, md5 $(md5sum "$out/disc.iso" | cut -c1-32)"
+echo "downloaded: $fingerprint" >> "$out/venv.log"
+"$venv/bin/python" android/ci/extract_boot.py "$out/disc.iso" "$out" > "$out/extract.log" 2>&1 || fail "extract ($fingerprint): $(reason "$out/extract.log")"
 [ -s "$out/SLUS_218.64" ] && [ -s "$out/SYSTEM.CNF" ] || fail "extract: no BOOT2 file or SYSTEM.CNF"
-echo "ready: disc $size bytes, $(cat "$out/SYSTEM.CNF" | tr -d '\r' | grep -m1 BOOT2)" > "$status"
+echo "ready: disc $fingerprint, $(cat "$out/SYSTEM.CNF" | tr -d '\r' | grep -m1 BOOT2)" > "$status"
 echo "::notice title=disc::$(cat "$status")"

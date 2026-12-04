@@ -33,6 +33,8 @@ case "$install_out" in *Success*) ;; *) adb logcat -d -v time > "$out/logcat.txt
 
 disc_status=$(cat "$disc_dir/status.txt" 2>/dev/null || echo "disc: no folder")
 say "$disc_status"
+# an archive holds the ISO: the app gets the ISO (extract_boot.py wrote it as inner.iso)
+[ -f "$disc_dir/inner.iso" ] && disc_iso="$disc_dir/inner.iso"
 if [ -f "$disc_dir/SLUS_218.64" ] && [ -f "$disc_iso" ]; then
   # The release APK is not debuggable, so run-as is closed: the image runs as root (the google_apis image allows adb root).
   # The app's files go in as the file-owner uid of the app folder. The app then finds the cache and the disc as on a real phone.
