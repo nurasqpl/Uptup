@@ -88,3 +88,34 @@ APK are still to do. The APK has not been built.
   calls it yet.
 - Not done: wiring `runtime/src/gs/gif.cpp` to the bridge; the JNI calls (`set_window`, vertical frequency, folders);
   linking `pcsx2_gs` into the APK's native library; the APK.
+
+## pcsx2gs in the runtime: wired, compiled in CI (not run)
+
+- `runtime/src/gs/pcsx2.cpp` (ours) is the adapter. With `PS2_GS_BACKEND=pcsx2` (read by `gs::init`, also
+  `PS2_PCSX2_SCALE`, `PS2_PCSX2_VSYNC`) and a build with `PS2_PCSX2GS` (root CMake option, Android only):
+  - `gif.cpp` `render()` sends each packet to PCSX2's GS by path (1: 16 KiB ring copy, 2, 3). Path arbitration
+    (PATH3 mask, held data, VU1 threads) stays in the runtime, upstream of `render()`.
+  - `write_privileged` keeps a shadow of the EE's writes; `vblank` takes a snapshot (also CSR, IMR, BUSDIR, SIGLBLID).
+    `vsync()` presents the oldest snapshot on the drawing thread (queue `kVblank`) or at once without threads.
+  - `attach_window` (kind Android) sets the window and opens the GS; `resize_window` and `detach_window` follow.
+    GIF before the window is kept (up to 16 MiB) and sent when the GS opens.
+  - `read_image` waits for the queue (`flush_and_wait`), then `read_fifo`. The bookkeeping `download_left` is kept.
+  - Depth trips are off in this mode (`trip_match` returns false). `present`, `display`, `copy_frame` do nothing
+    in this mode (the picture is PCSX2's, read-back not done).
+- CI run 47312509977 (before the last two commits): `ps2runtime` with `-DPS2_PCSX2GS=ON`, arm64, compiles.
+  Run for `e5ce2c1` (bridge target built explicitly): see the newest `android-native` run.
+- The desktop build (no macro) compiles `pcsx2.cpp`, `gs.cpp`, `gif.cpp` with g++ -fsyntax-only (no clang here).
+- Not done and not checked: linking into `libmain`/`up_android`; the window and vsync on a phone; the field polarity;
+  the VU1 kick end (`kEndPacket`) is not passed on (PCSX2 keeps its own tag state for path 1); save states
+  (`save_vram`/`load_vram`); OSD and the stats HUD; the GS reset on a runtime reset; speed (not measured).
+
+## JNI and boot: blocked, a decision is needed
+
+- `NativeBridge.kt` loads `pcsx2gs` and `up_android`. The repository has neither target, and no JNI function
+  (`Java_org_ps2recomp_...`). So the Kotlin app cannot call the runtime at all.
+- The 30 `external fun`s include the God Hand shell's functions (`extractAndCacheIsoFromFd`, `buildAfsFastIndex`,
+  `unpackImsArchive`) and no game start. The game code (`generated/`) is produced by the recompile pipeline and built
+  into `libmain.so` through `scripts/android.sh`; nothing ties it to `GameActivity` yet.
+- So steps 2 (window and frequency setters from JNI) and 3 (JNI for the rest) need the boot design first: which library
+  holds the game, and how `GameActivity` starts it. Not built; no APK.
+
