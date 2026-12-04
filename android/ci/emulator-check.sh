@@ -105,8 +105,37 @@ texts=$(grep -o 'text="[^"]\+"' "$out/window_end.xml" 2>/dev/null | sed 's/^text
 if [ -n "$pid" ]; then say "app: running (pid $pid) after ${wait_seconds} s"; status=0; else say "app: NOT running after ${wait_seconds} s"; status=1; fi
 say "focus: $focus"
 say "screen texts: ${texts:-none (a game screen has no texts)}"
-say "log (app, GS, native):"
-grep -E ' (up_android|ps2|pcsx2gs|pcsx2-console|AndroidRuntime)[ :]|FATAL|UnsatisfiedLink' "$out/logcat.txt" | tail -n 60 | cut -c1-200 >> "$report"
+# the screen: the share of black pixels of a raw screenshot (its header is the width and the height, then RGBA pixels)
+adb exec-out screencap > "$out/screen.raw" 2>/dev/null
+python3 - "$out/screen.raw" >> "$report" 2>&1 <<'PY' || echo "screen: could not be read"
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+if len(data) < 12:
+    print("screen: no data")
+    sys.exit()
+w, h = struct.unpack("<II", data[:8])
+offset = len(data) - w * h * 4  # the header size differs between Android versions
+if offset < 0 or offset > 64:
+    print(f"screen: {len(data)} bytes, not {w}x{h} RGBA")
+    sys.exit()
+px = memoryview(data)[offset:]
+step = 13
+black = total = 0
+colors = set()
+for i in range(0, w * h, step):
+    r, g, b = px[4 * i], px[4 * i + 1], px[4 * i + 2]
+    total += 1
+    if r < 10 and g < 10 and b < 10:
+        black += 1
+    if len(colors) < 4000:
+        colors.add((r >> 3, g >> 3, b >> 3))
+print(f"screen {w}x{h}: {100 * black // total}% black pixels, {len(colors)} colours (sampled)")
+PY
+say "log lines in logcat: $(grep -c . "$out/logcat.txt")"
+say "log (app's process $pid, and the native tags):"
+grep -E "( $pid )|up_android|pcsx2|ps2 |AndroidRuntime|FATAL|UnsatisfiedLink|signal" "$out/logcat.txt" | tail -n 45 | cut -c1-180 >> "$report"
+say "log, the last lines of any tag:"
+tail -n 12 "$out/logcat.txt" | cut -c1-180 >> "$report"
 
 # the report as annotations: GitHub keeps only some of them, so the most important lines are first
 escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
