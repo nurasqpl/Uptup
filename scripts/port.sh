@@ -204,7 +204,17 @@ count_programs() { if [ -d "$game/programs" ]; then find "$game/programs" -type 
 translate() {
   local programs=()
   [ ! -d "$game/programs" ] || programs=(--programs "$game/programs")
-  "$tools/eerecomp" "$elf" --entries "$game/entries.txt" "${modules[@]}" "${overlays[@]}" "${programs[@]}" "${toggles[@]}" --out "$generated" | tail -1
+  # Every translation keeps its own log, with its exit status and what it wrote (games/<name>/eerecomp.log): a run that
+  # stops in the middle leaves units without the table, and the APK build would take them as they are.
+  local log="$game/eerecomp.log" status units
+  echo "== eerecomp $(date -u +%H:%M:%S), $(wc -l < "$game/entries.txt" | tr -d ' ') entries" >> "$log"
+  "$tools/eerecomp" "$elf" --entries "$game/entries.txt" "${modules[@]}" "${overlays[@]}" "${programs[@]}" "${toggles[@]}" --out "$generated" > "$game/eerecomp.last" 2>&1
+  status=$?
+  cat "$game/eerecomp.last" >> "$log"
+  units=$(find "$generated" -maxdepth 1 -name '*.cpp' ! -name table.cpp ! -name 'vu1_*' | wc -l | tr -d ' ')
+  echo "eerecomp exit $status, $units unit files, table.cpp $([ -f "$generated/table.cpp" ] && echo yes || echo no)" >> "$log"
+  tail -1 "$game/eerecomp.last"
+  return $status
 }
 
 echo "== [3/6] machine code to C++"

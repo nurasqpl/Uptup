@@ -251,6 +251,12 @@ jobs:
 
       # The frames a second of each exploring run (the runner's [fps] lines, runtime/src/system.cpp): a notice that the API shows,
       # and the job summary. The report.md of the run has the same numbers in its 'The game itself' part.
+      # What the translation did (games/<game>/eerecomp.log, written by port.sh translate: exit status, unit files, table.cpp)
+      # and what generated/<game> holds. The APK build takes every .cpp of that folder, so a missing table shows here.
+      - name: Check the translation
+        if: ${{ always() }}
+        run: python3 scripts/ci/translation_report.py "$GAME_NAME"
+
       - name: Show the speed of the exploring runs
         if: always()
         run: |
