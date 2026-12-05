@@ -452,6 +452,9 @@ void *game_main(void *) {
 void start_runtime_locked() {
     start_stderr_to_logcat();
     if (ps2::os::env("PS2_GS_BACKEND").empty()) ps2::os::set_env("PS2_GS_BACKEND", "pcsx2");
+    // Which core the emulation got: thread_tune pins it to a fast one (runtime/src/system.cpp), and on a phone that is
+    // worth knowing in the log - a wrong choice there is a third of the speed, and nothing else would show it.
+    if (ps2::os::env("PS2_CORES").empty()) ps2::os::set_env("PS2_CORES", "1");
     ps2::g_options.game_dir = g.cache_dir;
     ps2::g_options.program_path = g.cache_dir + "/" + g.boot_name;
     ps2::g_options.memcard_path = g.cache_dir + "/memcard.ps2";
@@ -769,6 +772,13 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreate
     // The renderer the app chose: SettingsRepository.rendererIdx 0 = Vulkan, 1 = OpenGL ES ("Safe Compatibility").
     // read by the runtime's gs::init(), which runs once in start_runtime_locked().
     ps2::os::set_env("PS2_PCSX2_RENDERER", renderer_idx == 1 ? "opengl" : "vulkan");
+    // The internal resolution: gs::init() reads it once, and a change while the game runs goes through set_scale below.
+    // It is the one setting that buys real speed on a slow phone (0.75x draws 44% fewer pixels than 1x).
+    {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.2f", static_cast<double>(g.scale.load()));
+        ps2::os::set_env("PS2_PCSX2_SCALE", text);
+    }
     logf("[gs] renderer from the app: %s", renderer_idx == 1 ? "OpenGL ES" : "Vulkan");
     if (!g.started) start_runtime_locked();
     if (!ps2::attach_window(target)) logf("[window] the GS could not attach the window (%dx%d)", width, height);
