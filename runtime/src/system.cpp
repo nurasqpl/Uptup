@@ -1224,7 +1224,8 @@ void thread_tune(Who who) {
     } else {
         CPU_SET(fast.cores[static_cast<std::size_t>(who) % fast.cores.size()].id, &set);
     }
-    const int applied = pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    // sched_setaffinity(0, ...) sets the calling thread on every Linux (bionic does not declare pthread_setaffinity_np).
+    const int applied = sched_setaffinity(0, sizeof set, &set);
     if (who == Who::Emulation && (!os::env("PS2_CORES").empty() || applied != 0)) {
         // PS2_CORES=1: which fast cores the phone has and which one the emulation was given (the Windows build's switch).
         std::string cores;
