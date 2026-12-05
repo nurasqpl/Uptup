@@ -218,9 +218,13 @@ constexpr double kLevelTau = 0.12;     // smoothing of the level the controller 
 constexpr double kFloorMs = Stretcher::lookahead() * 1000.0 / kRate + 4.0;  // below this waiting a step may not be possible
 constexpr double kHealthy = 0.98;      // a game that makes this much sound per second of running time needs no stretching
 constexpr double kEnter = 0.995;       // stretching starts only when it asks for less than this
+constexpr double kLeave = 0.985;       // ... and ends only when it asks for at least this much: one threshold in both
+                                       // directions made the tempo jump 0.2 <-> 1.0 many times a second (heard as crackle)
 constexpr double kRecoveredUp = 0.03;  // a healthy producer with enough buffered sound can recover promptly
 constexpr double kSmoothUp = 0.15;     // the tempo may rise only this fast (seconds); it may fall at once
-constexpr std::size_t kFade = 96;      // 2 ms: the fade at the edges of a stretch of sound, so a start or a cut does not click
+// A cut has to be covered by the fade or it is heard as a click: a phone whose tempo jumps had 2 ms of fade against
+// 10 ms blocks of sound, which is why the crackle was so easy to hear there (on the desktop the same jump is a soft one).
+constexpr std::size_t kFade = 480;     // 10 ms: the longest fade at the edges of a stretch of sound
 constexpr double kDropAbove = 500.0 * (kRate / 1000.0);  // more than this waiting: the new sound is dropped (the device stopped)
 
 }  // namespace
@@ -306,6 +310,7 @@ double SoundPipe::choose_tempo(double now, double waiting_ms) {
     if (gap > 0.0) s = std::min(s, std::max(0.0, waiting_ms - kFloorMs) / 1000.0 / gap);
     s = std::max(s_min, std::min(1.0, s));
     if (!stretcher_.stretching() && s > kEnter) s = 1.0;
+    if (stretcher_.stretching() && s > kLeave) s = 1.0;  // already stretching: stop only below the leave mark, and smooth
     return s;
 }
 
@@ -355,7 +360,7 @@ void SoundPipe::render(std::int16_t *out, std::size_t frames, double now, void (
                 const double tau = recovered ? kRecoveredUp : kSmoothUp;
                 tempo = before + (tempo - before) * (1.0 - std::exp(-dt / tau));
             }
-            if (tempo > kEnter) tempo = 1.0;
+            if (tempo > kLeave) tempo = 1.0;
             capped = tempo <= 1.0 / config_.max_ratio + 1e-9;
             made = stretcher_.pull(out, frames, tempo);
             if (made < frames) {

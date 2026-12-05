@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/owaissseeee/godhand/MainActivity.kt
+// app/src/main/kotlin/org/ps2recomp/upandroid/MainActivity.kt
 package org.ps2recomp.upandroid
 
 import android.app.Dialog

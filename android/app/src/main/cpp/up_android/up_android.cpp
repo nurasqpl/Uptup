@@ -132,6 +132,7 @@ struct State {
     std::thread audio_thread;
 
     std::atomic<bool> spike_logging{false};
+    std::atomic<float> scale{1.0f};  // the internal resolution multiplier of the GS (setResolutionScale)
 };
 
 State g;
@@ -460,8 +461,19 @@ void start_runtime_locked() {
     // Once per picture the game draws, on the emulation thread: the gaps between them are how fast the game runs, and
     // that is how much the sound pipe stretches the sound (host/stretch.cpp). Without it the tempo stays 1.0, the game
     // makes 25 000 frames a second while the card asks for 48 000, and the rest is silence.
+    //
+    // The wait is the other half, and the desktop build has it (host/window.cpp): while more sound is waiting than the
+    // pace allows, the game is held. Without it a phone whose frames are fast enough now and then fills the queue with
+    // seconds of sound, and the delay to the speaker grows without bound (the ring used to hide this by dropping).
     ps2::g_options.on_vblank = [] {
-        if (g.pipe) g.pipe->frame(audio_seconds());
+        if (!g.pipe) return;
+        const double now = audio_seconds();
+        g.pipe->frame(now);
+        const double started = now;
+        while (g.pipe->full() && audio_seconds() - started < 0.25) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // The wait is not the game being slow: the speed measured from the frames must not include it, or the sound is
+        // stretched twice for the same cause.
+        g.pipe->note_wait(audio_seconds() - started);
     };
     if (ps2::os::env("PS2_NO_VU_THREAD").empty()) {
         ps2::start_vu_thread();
@@ -636,7 +648,19 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIE
     stub("setFpsMode (the picture's rate is the game's own; the app does not cap it)");
 }
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
-JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint) { stub("setResolutionScale"); }
+// The scale the settings offer: 0 is 0.75x, 1 is 1.0x, then 2x, 3x and 4x (SettingsDialog's list). The picture's
+// resolution is the one place where a slower phone can win real speed: the GS draws every triangle at this scale, so
+// 0.75x is 44% fewer pixels than 1x. Kept and applied again in open_gs, because the setting can change while the game
+// runs and the GS is re-created with the window.
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint idx) {
+    static const float kScales[] = {0.75f, 1.0f, 2.0f, 3.0f, 4.0f};
+    const int clamped = idx < 0 ? 0 : (idx > 4 ? 4 : idx);
+    g.scale.store(kScales[clamped]);
+    if (pcsx2gs_bridge::is_open()) {
+        pcsx2gs_bridge::set_scale(kScales[clamped]);
+        logf("[gs] the internal resolution is now %.2fx (the setting: %d)", static_cast<double>(kScales[clamped]), clamped);
+    }
+}
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
 
 // ---- HUD statistics ----

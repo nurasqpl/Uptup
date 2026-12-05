@@ -34,6 +34,7 @@
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #include <dlfcn.h>
 #include <pthread.h>
+#include <sched.h>
 #endif
 #include <atomic>
 #include <cctype>
@@ -1119,7 +1120,6 @@ struct CoreLog {
 };
 CoreLog g_core_log;
 
-#ifdef _WIN32
 std::string tune_item(const char *name, int index) {
     std::string text = os::env(name);
     for (int i = 0; i < index && !text.empty(); ++i) {
@@ -1128,6 +1128,53 @@ std::string tune_item(const char *name, int index) {
     }
     const auto comma = text.find(',');
     return comma == std::string::npos ? text : text.substr(0, comma);
+}
+
+#ifndef _WIN32
+// The cores a phone runs fast. Android reports the capacity of each core in kHz; a big.LITTLE phone has two or three
+// slow ones and a few fast ones, and the scheduler is happy to put a compute thread on a slow one and keep it there.
+// Reading the capacities costs one directory scan, done once per process.
+//
+// The emulation is one long-running thread: it must stay on a fast core, or its whole speed is the speed of a little
+// core (on the phone this port was reported from, 9 fps against the emulator's 30).
+struct FastCore {
+    int id = 0;
+    int khz = 0;
+};
+
+struct FastCores {
+    std::vector<FastCore> cores;  // the fastest group, empty when the phone does not say
+    int max_khz = 0;
+};
+
+const FastCores &fast_cores() {
+    static const FastCores found = [] {
+        FastCores f;
+        std::error_code ec;
+        int count = 0;
+        while (std::filesystem::exists("/sys/devices/system/cpu/cpu" + std::to_string(count), ec)) ++count;
+        std::vector<FastCore> all;
+        for (int i = 0; i < count; ++i) {
+            const std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(i);
+            std::ifstream in(base + "/cpufreq/cpuinfo_max_freq");
+            long long khz = 0;
+            if (!(in >> khz) || khz <= 0) {
+                // A few kernels only list the current ceiling of a core; it is as good a measure of its size.
+                std::ifstream alt(base + "/cpufreq/scaling_max_freq");
+                if (!(alt >> khz) || khz <= 0) continue;
+            }
+            f.max_khz = std::max(f.max_khz, static_cast<int>(khz));
+            all.push_back(FastCore{i, static_cast<int>(khz)});
+        }
+        if (all.empty()) return f;
+        // The fast group is every core within 15% of the fastest: a phone with four equal cores keeps all of them, a
+        // big.LITTLE one keeps its big cores and drops the LITTLE ones that would halve the emulation's speed.
+        const int slowest_big = static_cast<int>(f.max_khz * 0.85);
+        for (const FastCore &core : all)
+            if (core.khz >= slowest_big) f.cores.push_back(core);
+        return f;
+    }();
+    return found;
 }
 #endif
 
@@ -1151,7 +1198,40 @@ void thread_tune(Who who) {
     const std::string prio = tune_item("PS2_PRIO", static_cast<int>(who));
     if (!prio.empty() && prio != "-") SetThreadPriority(GetCurrentThread(), std::atoi(prio.c_str()));
 #else
-    (void)who;
+    // Android and Linux: keep the emulation on a fast core, and let the three threads of the port sit on different
+    // cores (the emulation, the vector units and the picture are the three that must not share one).
+    if (const std::string mask = tune_item("PS2_AFFINITY", static_cast<int>(who)); !mask.empty() && mask != "-") {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        for (unsigned long long bits = std::strtoull(mask.c_str(), nullptr, 16); bits; bits &= bits - 1) {
+            int core = 0;
+            for (unsigned long long b = bits; !(b & 1ull); b >>= 1) ++core;
+            if (core < CPU_SETSIZE) CPU_SET(core, &set);
+        }
+        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+        return;
+    }
+    if (os::env("PS2_BIG_ONLY") == "0") return;
+    const FastCores &fast = fast_cores();
+    if (fast.cores.empty()) return;
+    // The emulation gets its own fast core; the vector units and the picture take the next ones, so that the three heavy
+    // threads do not queue behind each other on one core.
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (fast.cores.size() < 3) {
+        // Too few fast cores to give each thread one: the whole fast group, and the scheduler decides inside it.
+        for (const FastCore &core : fast.cores) CPU_SET(core.id, &set);
+    } else {
+        CPU_SET(fast.cores[static_cast<std::size_t>(who) % fast.cores.size()].id, &set);
+    }
+    const int applied = pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    if (who == Who::Emulation && (!os::env("PS2_CORES").empty() || applied != 0)) {
+        // PS2_CORES=1: which fast cores the phone has and which one the emulation was given (the Windows build's switch).
+        std::string cores;
+        for (const FastCore &core : fast.cores) cores += " " + std::to_string(core.id) + "(" + std::to_string(core.khz) + " kHz)";
+        std::fprintf(stderr, "[tune] %s; the fast cores are%s\n",
+                     applied == 0 ? "the emulation is pinned to a fast core" : "the cores could not be pinned", cores.c_str());
+    }
 #endif
 }
 

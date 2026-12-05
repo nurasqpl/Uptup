@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/owaissseeee/godhand/ui/SettingsDialog.kt
+// app/src/main/kotlin/org/ps2recomp/upandroid/ui/SettingsDialog.kt
 package org.ps2recomp.upandroid.ui
 
 import android.app.Dialog

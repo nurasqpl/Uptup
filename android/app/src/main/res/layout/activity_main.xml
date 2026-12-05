@@ -73,7 +73,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.18"
-                android:text="ANDROID STATIC RECOMP • OWAISSSEEEE"
+                android:text="ANDROID STATIC RECOMP • BASE64E"
                 android:textColor="#D4AF37"
                 android:textSize="9.5sp"
                 android:textStyle="bold" />
@@ -134,7 +134,7 @@
         android:layout_marginBottom="10dp"
         android:alpha="0.7"
         android:letterSpacing="0.08"
-        android:text="v2.3 • Port by owaissseeee • Vulkan PCSX2-GS"
+        android:text="v2.3 • Port by base64E • Vulkan PCSX2-GS"
         android:textColor="#94A3B8"
         android:textSize="9.5sp" />
 

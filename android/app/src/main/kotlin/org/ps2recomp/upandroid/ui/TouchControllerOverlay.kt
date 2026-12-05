@@ -407,7 +407,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
     private var cachedFpsCompactText: String = "60.0 FPS | 16.7 ms | 100%"
     private var cachedFpsLine1: String = "PRESENT: 60.0 FPS | 16.7 ms | Worst: 16.7 ms"
     private var cachedFpsLine2: String = "GAME EE: 60.0 FPS | 100% | Presents: 0"
-    private var cachedFpsLine3: String = "Port by owaissseeee"
+    private var cachedFpsLine3: String = "Port by base64E"
     private var cachedFpsTextW: Float = 140f * density
     private var cachedFpsDetailedW: Float = 220f * density
 
@@ -532,7 +532,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
                 val l3 = lastSpikeReport?.let { spike ->
                     val first = spike.substringBefore('\n')
                     if (first.length > 55) first.take(55) + "..." else first
-                } ?: "Port by owaissseeee"
+                } ?: "Port by base64E"
                 cachedFpsLine1 = l1
                 cachedFpsLine2 = l2
                 cachedFpsLine3 = l3
