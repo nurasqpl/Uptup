@@ -114,19 +114,23 @@ else
   say "no disc: the app shows the disc dialog"
 fi
 
+# Android 12+ shows a one-time "Viewing full screen" panel over a full-screen app, and its "Got it" button covers the
+# app's own controls: the emulator image asks again on every boot unless the device says otherwise.
+adb shell settings put secure immersive_mode_confirmations confirmed > /dev/null 2>&1
+
 adb logcat -c
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 20
 
-# PLAY: found in the view tree by its text, tapped at its centre
-tap_play() {
+# A view (a button) found in the view tree by its exact text, printed as the centre of its bounds.
+find_text() {
   adb shell uiautomator dump /sdcard/window.xml > /dev/null 2>&1
   adb pull /sdcard/window.xml "$out/window.xml" > /dev/null 2>&1
-  python3 - "$out/window.xml" <<'PY'
+  python3 - "$out/window.xml" "$1" <<'PY'
 import re, sys
 xml = open(sys.argv[1], encoding="utf-8", errors="replace").read()
 for node in re.findall(r"<node [^>]*>", xml):
-    if 'text="P L A Y"' in node:
+    if f'text="{sys.argv[2]}"' in node:
         m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
         if m:
             x1, y1, x2, y2 = map(int, m.groups())
@@ -135,8 +139,23 @@ for node in re.findall(r"<node [^>]*>", xml):
 PY
 }
 if [ -n "$disc_dir" ]; then
-  xy=$(tap_play)
-  if [ -n "$xy" ]; then adb shell input tap $xy; say "tapped PLAY at $xy"; else say "PLAY not found on the screen"; fi
+  xy=""
+  for attempt in 1 2 3 4; do
+    # the full-screen notice, if the setting above did not stop it
+    got=$(find_text "Got it")
+    if [ -n "$got" ]; then adb shell input tap $got; say "dismissed the full-screen notice at $got"; sleep 3; fi
+    xy=$(find_text "P L A Y")
+    [ -n "$xy" ] && break
+    sleep 5
+  done
+  if [ -n "$xy" ]; then
+    adb shell input tap $xy
+    say "tapped PLAY at $xy"
+  else
+    # no tap means nothing about the game is checked: the run must not pass on the app being listed
+    say "PLAY not found on the screen (attempt $attempt)"
+    status=1
+  fi
 fi
 sleep "$wait_seconds"
 
@@ -198,6 +217,11 @@ PY
 # The arm64 -> x86_64 translator of the emulator, when it gives up on an instruction (the app is fine; the image's
 # translator is old): "Undefined instruction 0x..", then SIGILL in libndk_translation.so. Worth its own line.
 say "translator lines: $(grep -c -E 'ndk_translation|Undefined instruction' "$out/logcat.txt")"
+say "the app's runtime lines: $(grep -c -E '\[(gs|boot|window|run|ee|vu)\]' "$out/logcat.txt")"
+# the first of them, by name: when the game starts, these say which renderer and which boot file; when it does not,
+# they are the last thing the app said before it went quiet.
+say "the app's own lines (up_android/pcsx2gs/ps2, first 25):"
+grep -h -E " (I|W|E|D)/(up_android|pcsx2gs|ps2|pcsx2|GodHandGS|NDK_LOG) *\(" "$out/logcat.txt" | head -n 25 | cut -c1-200 >> "$report"
 say "log (app's process $pid, and the native tags):"
 grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|ndk_translation|Undefined instruction|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
 # The GS's own messages (PCSX2 Console on Android goes to the NDK_LOG tag, not to a host callback): the lines from the first

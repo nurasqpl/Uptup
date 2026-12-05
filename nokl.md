@@ -286,3 +286,17 @@ float→unsigned (`(unsigned)` в stb_truetype, `(u32)` в imgui/kernels).
   считает строки переводчика (`ndk_translation|Undefined instruction`) и включает их в отчёт.
 - В `host_glue.cpp` добавлены логи шагов `ImGuiManager::Initialize` (`imgui: ...`) — чтобы следующий прогон
   показал, докуда дошёл кадр (это и есть первая точка после `create`).
+
+## 14. 2026-12-05: прогон на API 35 — падения нет, но игра не запускалась
+
+**Прогон 47522183216 (APK `ab2901b`, API 35, Android 15, arm64 через переводчик):**
+- `install: Success`, `translator lines: 0`, `app: running (pid 3598) after 300 s` — **падения нет вообще**,
+  ни `SIGSEGV`, ни `SIGILL`. Вывод из п.13 подтверждён: `SIGILL` был ограничением образа API 30.
+- Но: `PLAY not found on the screen`, `screen texts: Viewing full screen|To exit, swipe down…|Got it|`,
+  и **ни одной строки приложения** (`up_android`/`ps2`/`pcsx2gs`) — то есть экранная панель Android 12+
+  «просмотр на весь экран» с кнопкой **Got it** закрыла кнопку PLAY, тап не прошёл, игра не стартовала.
+  `focus: MainActivity` — приложение было на переднем плане, но осталось на своём стартовом экране.
+- Исправлено в `android/ci/emulator-check.sh`: перед запуском `settings put secure immersive_mode_confirmations
+  confirmed`; кнопка ищется по точному тексту (`find_text`), панель «Got it» сначала закрывается, поиск PLAY —
+  до 4 попыток; если PLAY так и не найден — **run падает** (`status=1`), чтобы «живой pid» не считался успехом.
+  В отчёт добавлены `the app's runtime lines: N` и первые 25 строк тегов `up_android|pcsx2gs|ps2|pcsx2|GodHandGS|NDK_LOG`.
