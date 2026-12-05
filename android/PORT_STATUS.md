@@ -47,6 +47,8 @@ Not done (each is needed before an APK can build):
 
 ## pcsx2gs on Android: checked in CI (workflow `android-native`, runs 47300406094 and 47303010083)
 
+> Состояние на 2026-12-05 — см. раздел в конце файла: GS собран, запущен и рисует игру.
+
 Checked:
 - `pcsx2_gs` (all 74 GS and common sources, Vulkan and GLES, adrenotools, arm64, NDK 27.2.12479018) compiles. Run 47300406094.
 - The link probe (`pcsx2gs_probe`, `--whole-archive` of `pcsx2_gs`, `--no-undefined`) lists the 88 symbols that the GS
@@ -164,3 +166,17 @@ Not checked yet:
   not start ("no disc: choose the game first"). The file descriptor is not kept, so the disc is not read again.
 - Compile check without an APK: the `android-kotlin` workflow runs `:app:compileDebugKotlin` and `:app:processDebugResources`
   on pushes that touch `android/`. Its result is the only Kotlin compile check besides the APK build.
+
+## 2026-12-05: GS работает, игра идёт (проверено на эмуляторе API 35)
+
+- `SIGSEGV 0x4` в потоке `ps2 gpu` устранён: у GS не было контекста ImGui (`ImGuiManager::Initialize()` не вызывал
+  `CreateContext()`, а `GSDeviceVK/OGL::RenderImGui()` зовут `ImGui::Render()`/`GetDrawData()` каждый present).
+  Настоящий `ImGuiManager` — `app/src/main/cpp/pcsx2gs/glue/host_glue.cpp`.
+- `Pcsx2Config::GSOptions::GSOptions()` больше не пустой (мусор в 96-битных опциях GS).
+- Рендерер из настроек доходит до рантайма (`PS2_PCSX2_RENDERER`), с fallback Vulkan ↔ OpenGL ES.
+- `set_folders` создаёт `<cache>/gs-cache` (иначе падала запись shader index и pipeline cache).
+- Проверка: `android/ci/emulator-check.sh` ставит `renderer_idx_v4`, закрывает панель «просмотр на весь экран»,
+  падает если PLAY не найден, и печатает рендерер, последнюю строку `[fps]` и строки переводчика.
+- Результат: **28–29 fps на SwiftShader (API 35), 300 с, падений нет**; APK `ps2-android-up-47534455699-1`.
+- Не проверено: реальный GPU телефона, звук, управление, мемкарта; игра останавливается на коде, которого нет в
+  AOT-сборке (в APK нет C++ компилятора).
