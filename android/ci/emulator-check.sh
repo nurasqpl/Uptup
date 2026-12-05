@@ -134,6 +134,10 @@ if [ -n "$crash" ]; then
     adb shell cat "/data/tombstones/$tomb" 2>/dev/null | tr -d '\r' > "$out/tombstone.txt"
     say "tombstone $tomb: the crashed thread and its backtrace:"
     grep -E 'name: |signal [0-9]+|#[0-9][0-9] pc |Abort message' "$out/tombstone.txt" | head -n 30 | cut -c1-240 >> "$report"
+    # the crashed thread's registers and the memory mapping of its pc (anonymous code is a JIT, e.g. the SwiftShader shaders)
+    awk '/name: ps2 gpu/ { f = 1; next } f && /^pid: / { exit } f' "$out/tombstone.txt" | grep -E '^ +x[0-9]+ |^ +sp |^ +pc |fault|#0' | head -n 20 | cut -c1-200 >> "$report"
+    pcmap=$(grep -m1 -o 'anonymous:[0-9a-f]*' "$out/tombstone.txt" | cut -d: -f2)
+    [ -n "$pcmap" ] && grep -E "^ *$pcmap-" "$out/tombstone.txt" | head -n 2 | cut -c1-200 >> "$report"
   else
     say "no tombstone in /data/tombstones"
   fi
