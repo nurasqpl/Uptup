@@ -43,7 +43,8 @@ if [ -f "$so" ]; then
   say "libup_android.so in the APK: $(stat -c %s "$so") bytes, $(echo "$syms" | wc -l) dynamic symbols"
   # the game's code: EE units (unit_XXXX, namespace gen), VU programs (vu1_), the runtime's (ps2::); the mangled names keep these words
   say "  EE unit names: $(echo "$syms" | grep -c -E 'unit_[0-9A-F]{4}')  VU program names: $(echo "$syms" | grep -c -E 'vu1_')  namespace gen: $(echo "$syms" | grep -c '3gen')  runtime ps2: $(echo "$syms" | grep -c '_ZN3ps2')"
-  for name in register_generated_code register_generated_vu ps2_ee_live_init ps2_vu_live_init; do
+  # both spellings: the C name (the weak default of up_android.cpp) and the C++ one (_Z23register_generated_codev, the generated table)
+  for name in register_generated_code _Z23register_generated_codev register_generated_vu _Z21register_generated_vuv ps2_ee_live_init; do
     line=$(echo "$syms" | grep -E " $name\$" | awk '{print $3, $4, $5}' | head -n 1)
     say "  $name: ${line:-absent}"
   done

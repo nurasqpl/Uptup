@@ -48,8 +48,11 @@
 // it the app runs the game with the live recompiler only; the weak default keeps the library linkable.
 // A flag the weak defaults set: this library has no generated code for the game, and the log says so (start_runtime_locked).
 bool g_generated_code_missing = false;
-extern "C" __attribute__((weak)) void register_generated_code() { g_generated_code_missing = true; }
-extern "C" __attribute__((weak)) void register_generated_vu() { g_generated_code_missing = true; }
+// C++ linkage, like the generated table.cpp and host/main.cpp declare them: with extern "C" the weak default has another symbol
+// name (register_generated_code), the generated one is _Z23register_generated_codev, so the default was always called and the
+// game's table was never used (found on the device: "this library has no generated code", with the table in the library).
+__attribute__((weak)) void register_generated_code() { g_generated_code_missing = true; }
+__attribute__((weak)) void register_generated_vu() { g_generated_code_missing = true; }
 
 namespace {
 
