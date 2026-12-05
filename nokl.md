@@ -1,0 +1,220 @@
+# nokl.md: передача работы по порту Up (PS2) на Android
+
+Этот файл для следующего исполнителя (человека или ИИ). Здесь всё, что нужно знать, чтобы продолжить без переписки.
+
+## 1. Цель и границы
+
+- Репозиторий `nurasqpl/Uptup`. Порт игры **Disney·Pixar Up** (PS2, SLUS-21864 по памяти, не сверено по базе PCSX2) на Android.
+- Рантайм `ps2recomp` нативный, GS (графика) берётся из PCSX2 (`pcsx2gs`). Вариант A: `up_android` — JNI-библиотека, рантайм и pcsx2gs в одном процессе, Kotlin-слой почти без изменений. Вариант B (SDL-раннер с intent) отклонён.
+- Пакет `org.ps2recomp.upandroid`, название приложения «Disney·Pixar Up».
+- Ветка: `arena/9e613e28-uptup`. Работать только в ней, не переименовывать, пушить только в неё. Ветка база: `52eddfde831eea472e8b5c907f1ff451b8e6d9ce` (`main`).
+- Пользователь пишет по-русски и по-казахски. Отвечать по-русски (так просил пользователь).
+
+## 2. Текущее состояние (на момент передачи)
+
+HEAD ветки: `3b5b991`. Рабочее дерево чистое. Все коммиты запушены.
+
+Что **работает** (подтверждено CI или эмулятором):
+
+- APK собирается: `recompile.yml` (`build_android=true`) → успех, последний APK от `1930761`+: **run `47506967602`** (коммит `e9c7ab6`, содержит все исправления ниже). Именно он использован в последних прогонах эмулятора.
+- Up-код попадает в APK. В `libup_android.so` есть `_Z23register_generated_codev` и `_Z21register_generated_vuv`.
+- Vulkan-устройство и swap chain GS создаются (эмулятор SwiftShader): `Swapchain 640x320 … wsi=Android`.
+- Подпись: APK подписан ключом `android/signing/upandroid.p12`, отпечаток SHA-256 `7924aa9a31c4bafe057b64afca04ca0aab8190cd5eb0fcde609ee4bccf76eaea`.
+- Выравнивание библиотеки `LOAD alignment 0x4000` (16 KB страницы).
+- Зависимости библиотеки (`needed`): `libandroid, liblog, libaaudio, libdl, libm, libvulkan, libEGL, libGLESv3, libz, libc`. Все системные.
+- Установка APK на эмуляторе API 30: `Success`. Библиотека загружается. PLAY нажимается.
+
+Что **не работает** (главный блокер):
+
+- **Падение GS при PLAY.** Через доли секунды после `[gs] SetGsCrt interlace 1 mode 0x2 field 0` поток `ps2 gpu` получает `SIGSEGV`, `SEGV_MAPERR`, адрес `0x4`. В tombstone `pc` в анонимной памяти (`<anonymous:…>`), то есть это JIT-код SwiftShader (Subzero), а не `libup_android.so`. Адрес `pc` меняется от запуска к запуску. Точный шейдер/дескриптор/буфер, который даёт нулевой адрес, **не найден**.
+- Пользователь на телефоне: приложение открывается, но после нажатия PLAY через 2–4 секунды закрывается (краш). Версия Android не указана. Вероятно, то же падение GS, но **не подтверждено** (нет логкат с телефона).
+- Чёрный экран в меню: 20% чёрных пикселей (меню видно: `P L A Y`, `S E T T I N G S`, `Q U I T`).
+
+## 3. История исправлений (от старого к новому)
+
+Причины, найденные по коду и проверенные:
+
+| Коммит | Что исправлено |
+|---|---|
+| `0260bf2` | Слабые заглушки `register_generated_code`/`register_generated_vu` в `up_android.cpp` объявлены с `extern "C"`, а сгенерированные определения — C++-линковка. Из-за этого в APK не было Up-кода. |
+| `b9f424d` | `gs_bridge.cpp`: ANativeWindow клалось в `WindowInfo::surface_handle` (читает только macOS), а Android-путь `CreateVulkanSurface` читает `window_handle`. Из-за этого GS тихо падал с `Failed to create GS device`. Также `GetRendererName` возвращает реальные имена вместо «Unknown» (`host_glue.cpp`). |
+| `1930761` | Один стабильный ключ подписи (`android/signing/upandroid.p12`, sideload-ключ, **публичный, в репозитории**). Раньше debug-ключ генерировался заново на каждом раннере, и APK разных сборок не ставились поверх друг друга (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Также `max-page-size=16384` для `up_android` (CMake) и `ANDROID_PLATFORM=android-26` в `scripts/android.sh` (был 28 при minSdk 26). |
+| `e9c7ab6` | `runtime/src/live_build.cpp`: `posix_spawn` есть в bionic только с API 28. На API 26–27 библиотека не грузилась (`UnsatisfiedLinkError`), приложение закрывалось при открытии. Для `__ANDROID_API__ < 28` `spawn` возвращает `false` (на телефоне компилятора всё равно нет). Сборка с API 26 проходит (run `47506967602`). |
+
+Диагностика (только скрипты CI, не игра):
+
+- `d037827`: в отчёт попадают строки `NDK_LOG` (PCSX2 на Android пишет в `NDK_LOG`, а не в host-callback), ошибки и Vulkan-строки.
+- `e3aedf8`, `2cb8d80`: при фатальном сигнале отчёт пишет `GAME CRASHED`, сохраняет tombstone (`/data/tombstones`), печатает backtrace, регистры упавшего потока и карту памяти его `pc`. Раньше отчёт ложно писал «running (pid …)», потому что pid пакета снова появлялся.
+- `cfe9541`: `api_level` — вход `workflow_dispatch` в `android-emulator.yml` (по умолчанию 30).
+- `2e9ffb7`: отчёт аннотируется при любом выходе (`trap finish EXIT`), полный вывод `adb install` при ошибке.
+- `3b5b991`: подпись через `apksigner` (APK подписан схемой v2, `openssl` её не видит).
+
+Ранее (до этой сессии) были исправлены: `-lpthread`, CMake `PS2_JNI`, Gradle 9.6.0, `g_RealGSMem`, ресурсы, `.gitignore`, `PS2_ANDROID_GPU` по умолчанию OFF, пул потоков, пути кэша `up_cache`, BOOT2-проверка диска (`64ca517`), переименование в `upandroid` (`09e3840`), тексты «Up».
+
+## 4. Диагностика падения GS: что уже известно
+
+Последовательность в эмуляторе (API 30, `47509604020`/`47510092968` и др.):
+
+1. `AcquireRenderWindow(recreate=1): window` (pcsx2gs).
+2. `No GPU requested, using first (SwiftShader Device (Subzero))`.
+3. `VK_KHR_push_descriptor is not available, using per-frame descriptor pools instead.`
+4. `VK_EXT_swapchain_maintenance1 / full_screen_exclusive / synchronization2 / provoking_vertex / line_rasterization / … is NOT supported`. Это SwiftShader, не устройство.
+5. `Failed to open index file …/gs-cache/vulkan_shaders.idx for writing` и `Failed to write pipeline cache … vulkan_pipelines.bin`: папка `godhand_cache/gs-cache` не создаётся (путь остался от прежнего названия; проверить `GSDeviceVK` и `up_android` на путь кэша). Это не причина падения, но мешает кэшу шейдеров.
+6. `Vulkan: Swapchain 640x320 fmt=37 … wsi=Android`.
+7. `Dual-source blending is unavailable or disabled; using feedback fallbacks.`
+8. `[boot] cdrom0:\SLUS_218.64;1, 5851096 bytes`.
+9. `[vu-live] no C++ compiler found …` и `[ee-live] no C++ compiler found …`. Это сообщение печатается **один раз при инициализации** (`runtime/src/ee_live.cpp` 1810), а не при остановке. Остановка на отсутствующем коде идёт через `[ee] no translated code at 0x… (ra 0x…)` (`runtime/src/dispatch.cpp` 405). В прогонах такой строки не было: EE не дошёл до неё до падения GS.
+10. `[gs] SetGsCrt interlace 1 mode 0x2 field 0`.
+11. `Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x4 in tid … (ps2 gpu)`.
+
+Что ещё не проверено:
+
+- Что делает GS между SetGsCrt и падением: первый `GSvsync` (`gs_bridge.cpp` 136, `GSvsync(field, true)`) с Present, или первый draw. Предположение: первый present/convert-шейдер читает display-текстуру, которая ещё null, либо буфер/дескриптор без памяти. **Это гипотеза, не факт.**
+- Нет регистров упавшего потока в tombstone (для этого потока их не печатает). Нужен другой способ: например, `llvm-symbolizer`/дамп на устройстве.
+- Не проверено, падает ли то же на реальном GPU (Mali/Adreno). Эмулятор использует SwiftShader; JIT в анонимной памяти там норма, на телефоне pc будет в `libvulkan`/драйвере.
+
+Варианты дальше (по приоритету):
+
+1. Получить логкат с телефона пользователя (`adb logcat -d`) сразу после краша. Сравнить с эмулятором (тот же ли `ps2 gpu`, тот же ли `SIGSEGV`, есть ли `pc` в `libvulkan`/драйвере).
+2. Найти draw/present, на котором падает SwiftShader. Для этого временно добавить логи в `pcsx2gs/glue/gs_bridge.cpp` (до/после `GSvsync`, перед первым `DrawIndexed`) и в `GSDeviceVK` (привязка дескрипторов перед первым draw). Прогнать эмулятор.
+3. Пройтись по `GSDeviceVK::Create`/`CreateDeviceAndSwapChain` в эталоне (`third_party/psx2_android_ref`, см. ниже) и проверить, создаются ли null-текстуры и буферы, которые используются первым present.
+4. Если на SwiftShader падение ложное, а на устройстве нет, то задача — проверить на устройстве, а не в CI.
+
+## 5. Что сделано в CI, как читать результаты
+
+Workflows (`.github/workflows/`):
+
+- `recompile.yml`: перегенерация и сборка APK. `workflow_dispatch`, входы `game_name` (`up`), `build_android` (`true`), `build_windows` (`false`), `fresh` (`false`). Шаг `Check the translation` (`if: always()`) пишет `eerecomp.log`.
+- `android-emulator.yml`: установка APK и прогон на эмуляторе. Входы: `apk_run_id` (пусто = последний успешный recompile на ветке), `drive_url` (по умолчанию Drive `1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA`), `api_level` (по умолчанию 30). Пуш в `android/ci/**` и `.github/workflows/android-emulator.yml` запускает его автоматически. `WAIT_SECONDS=300`.
+- `android-kotlin.yml`, `android-native.yml`, `ci.yml`.
+
+Запуск (пример):
+
+```bash
+gh workflow run recompile.yml -R nurasqpl/Uptup --ref arena/9e613e28-uptup -f game_name=up -f build_android=true -f build_windows=false -f fresh=false
+gh workflow run android-emulator.yml -R nurasqpl/Uptup --ref arena/9e613e28-uptup -f apk_run_id=47506967602
+```
+
+Чтение результатов: логи и артефакты недоступны из песочницы (`gh run view --log` и `gh run download` дают EOF, blob-хост не разрешён). **Работают только аннотации**:
+
+```bash
+J=$(gh api repos/nurasqpl/Uptup/actions/runs/<RUN>/jobs --jq '.jobs[0].id')
+gh api repos/nurasqpl/Uptup/check-runs/$J/annotations --jq '.[]|.message'
+```
+
+Отчёт эмулятора — в аннотациях `title=emulator report`. Там: подпись, эмулятор, установка, выравнивание и зависимости библиотеки, `pid`/`GAME CRASHED`, backtrace tombstone, строки `NDK_LOG`, доля чёрных пикселей экрана, `focus`, тексты экрана.
+
+Ошибки CI, которые лечатся повтором: `plugin foojay-resolver-convention not found`, 429 от Maven. Лечится `gh run rerun <RUN> --failed` (так и делали, `47496257900`).
+
+Ключевые run id (для сверки):
+
+- APK: `47490698913` (`0260bf2`), `47496257900` (`b9f424d`, падало на foojay, перезапуск успешен), `47504757654` (`1930761`, упало на `posix_spawn` API 28), `47506967602` (`e9c7ab6`, **актуальный APK**).
+- Эмулятор: `47493631197` (`0b1a343`, `Failed to create render device`), `47495484752` (`d037827`), `47501458229` (`b9f424d`, GS создан, `SetGsCrt`, `SIGSEGV`), `47502990817` (`e3aedf8`, tombstone), `47509387269` (`cfe9541`, API 30, падение GS), `47509392866` (API 26: установка `INSTALL_FAILED_NO_MATCHING_ABIS`, эмулятор x86 без ARM-трансляции для API 26), `47509604020` (`2e9ffb7`, падение GS), `47510092968` (`3b5b991`, API 30, подпись `7924aa9a…` через `apksigner`, падение GS).
+- Сборка `47504757654` (`1930761`) упала на `posix_spawn` (API 28) в `live_build.cpp`; исправлено в `e9c7ab6`.
+
+## 6. Тупики (не повторять)
+
+- Эмулятор API 26 в CI не может поставить arm64-APK (`INSTALL_FAILED_NO_MATCHING_ABIS`). Запуск Android 8 проверить нельзя, только сборкой с `android-26` и отсутствием `posix_spawn` в символах.
+- `gh secret set`/`gh secret list`: 403 (нет прав на секреты из этой сессии). Ключ подписи поэтому в репозитории.
+- `gh run download` и blob-артефакты: EOF. `gh run view --log(-failed)`: EOF.
+- Google Drive: `fetch_page` → 500; gdown, urllib, curl → SSL EOF. Работает только `call_connector_tool` (`download_file`/`get_file`); файлы >100 МБ из песочницы не скачиваются (в CI gdown качает).
+- `keytool` в песочнице нет. Ключ создан через `openssl`.
+- Локальный CMake для Android невозможен (нет NDK, нет доступа к dl.google.com). Локальный `eerecomp` не собрать (g++ 12 без `std::format`).
+- `g++ -fsyntax-only` падает на `__builtin_elementwise_min`. `g++ -M` не видит `#include` под `#ifdef __ANDROID__`: считать с `-D__ANDROID__`.
+- `sed` с обратными слэшами в YAML ломается: использовать Python с точным `old`/`new` или `edit_file`. `xxd` нет: `od -A d -t x1`.
+- Запись файла через `cat <<EOF` внутри bash иногда даёт `shell_error`: использовать `write_file`.
+- Не править `onNativeSurfaceChanged` через `SDL_WINDOW_OPENGL` (Vulkan требует окна без GL).
+- Гипотеза «неполный кодоген» отвергнута (`95d7167`, run `47488872616`: `eerecomp exit 0`, 328 unit files, `table.cpp` и `vu1_table.cpp` есть).
+- Гипотеза «show_pixels/SDL даёт чёрный экран» отвергнута: Android-путь `attach_window` → `pcsx2::attach`.
+- Отвергнуто: «несколько тактик в одной APK», «VU1 через интерпретатор на Android» (уже есть `run_fast` и AOT), «SDL-презентация блокирует поток», «WebGPU не работает из-за выключенного GPU», «ARMSX2 берёт все ядра» (исправлено `882cad1`), CI-замер скорости через `replay.py`, `PS2_HITCH_LOG=1` меняет GPU-отправку.
+- `set_folders` в `attach` не годится: должен быть раньше первого `attach`.
+- `41f300f`: символы PlayStation сделаны без запроса (ошибка по правилам). Не одобрено.
+- `build.py` God Hand — только Windows; `tools/generate.py` отсутствует.
+- Переменная `PS2_GS_BACKEND` (wgpu) — отдельный путь, для Android по умолчанию `pcsx2`. Не возвращаться к wgpu без причины: краш старого APK 6173034 (`wgpuInstanceCreateSurface`, `ERROR_NATIVE_WINDOW_IN_USE_KHR`, Mali-G57).
+
+## 7. Ограничения пользователя (обязательны)
+
+- «Все шаги разрешаю делать сразу». Сборка APK и `build_android` разрешены.
+- Не собирать APK без найденной причины по коду и уверенности (до 100%). Так было в начале; сейчас причины найдены для установки и запуска, но GS-краш ещё нет.
+- Ответы пользователю по-русски. На вопрос «Kotlin теперь работает?» — честно: не подтверждено до прогона CI.
+- Записывать сделанное и несделанное в issue #1 (`nurasqpl/Uptup#1`). Уже записано: комментарии `7416053131`, `7417780494`, `7420578857`, `7426647267`, `7434180959`, `7435574821`, `7436654558`.
+- Внутренние имена `godhand_cache`, `godhand_settings`, `GodHand_Saves`, `GodHandCache`, `GodHandHaptics`, пути `Downloads/GodHand/` **не менять** без согласия пользователя (чтобы не потерять его данные). Переименование предлагалось, ответа не было.
+- Настройки приложения: оставить полезные (renderer Vulkan/OpenGL ES, SoC-зависимые, громкости, управление, вибрация, слоты, FPS-оверлей, лог-консоль, HUD layout, спайк-детектор). Удалить frameskip и ложный текст спайк-лога «SESSION FREEZE & SPIKE LOG» (относится к God Hand).
+- Старые данные God Hand остались в коде: `IsoCacheProcessor.kt` и `SaveManager.kt` ещё используют `SLUS-21503`/`SLUS_215.03` (см. §11). Заменить на Up.
+- Удаление приложения удалит кэш диска и карты памяти в папке приложения (`Mcd001.ps2`, `godhand_cache/mc0`). Перед переустановкой пользователь должен сохранить сохранения.
+
+## 8. Диск, данные, Drive
+
+- Диск Up: `google_drive/Disney-Pixar Up (USA) (EnFr).zip` (1927747 байт, `SLUS_218.64`, `SYSTEM.CNF`). Распакован в `/tmp/up_disc/`. Внутри `SLUS_218.64` SHA-256 `33e1e2695732675339a49c08c2e61510c35fad76abb8353ff22e28d57943a057`. `SYSTEM.CNF`: `BOOT2 = cdrom0:\SLUS_218.64;1`, `VER = 1.00`, `VMODE = NTSC`.
+- Полный ISO (Drive `1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA`): 916253681 байт, sha256 `6edf7c946d4b395cad5af05557d024f8148b24efe530023aec62d5804e6dca1b`, md5 `c2bdf10fd6ed0c5c9d00bcee93d52b9f` (совпадает с CI), sha1 `5829d3d23686a366a5aef7a27f9c6ffbe5677737`.
+- Проверка диска в приложении: по BOOT2 (`64ca517`), не по SHA God Hand. Пользователь сказал, что для BOOT2 достаточно маленького архива; полный ISO по ссылке из Drive тоже доступен. Окончательный выбор «только BOOT2» или «полный ISO + SHA-256» не сделан (открыто, см. §10).
+- `disc_uri.txt` содержит `file://`, а приложение ожидает `content://`. Диск при этом открывается по fd (`[ISO] the disc is open for this process (fd 68)`). Правка не сделана: проверить.
+- Google Drive через коннектор (`call_connector_tool`): `get_file` `1Ozn-A_3eNq9D1JlKZYvWKzX1Z262FEaj` и `download_file` в `google_drive/`.
+- `google_drive/1234.zip`: логи краша старого APK 6173034 (не подтверждён для текущей сборки).
+
+## 9. Ключевые файлы
+
+Kotlin (`android/app/src/main/kotlin/org/ps2recomp/upandroid/`):
+
+- `MainActivity.kt`: `onCreate` → `NativeBridge.setGameCacheDirectory` (первый вызов грузит библиотеку), `btnMenuPlay` (~249), `openDiscForGame` (~286).
+- `NativeBridge.kt`: `init` грузит `pcsx2gs` (в try) и `up_android` (без try: при ошибке приложение падает при открытии). 29 `external fun`.
+- `GameActivity.kt`: экран игры, pad (`cachePath` ~637, маска кнопок 505–518, оси `set_pad_axis`).
+- `IsoCacheProcessor.kt`: `cacheDir` = `godhand_cache` (35), `ensureResourcesCopied` (196, ловит только `Exception`, а не `Error`), `readBootName`, `openDiscForGame` (142).
+- `SaveManager.kt`: пути сохранений (33–48), `Mcd001.ps2` (233).
+- `SettingsRepository.kt`, `HapticController.kt`, `ui/SettingsDialog.kt`, `ui/TouchControllerOverlay.kt`.
+
+Нативная часть (`android/app/src/main/cpp/`):
+
+- `up_android/up_android.cpp`: JNI `Java_org_ps2recomp_upandroid_NativeBridge_*`; слабые заглушки `register_generated_*` (49–53); `stub()` (96) пишет «not implemented» (getPerformanceStats, setAudioChannelVolumes, setHudLayout, setAudioConfig); `read_boot_name` (196), `open_disc` (229), `extractAndCacheIsoFromFd` (380–430), `start_runtime_locked` (348–368), `game_main` (314).
+- `pcsx2gs/glue/gs_bridge.cpp`: `update_window` (~180) заполняет `window_handle`; `vsync` (136) зовёт `GSvsync`; `set_scale`, `reset`, `read_fifo`.
+- `pcsx2gs/glue/host_glue.cpp`: `AcquireRenderWindow` (62), `GetRendererName` (~253).
+- `third_party/psx2_android_ref/pcsx2/` (эталон PCSX2 GS, коммит `138daa01`, 421 файл, в `.gitignore`): скачивается `scripts/fetch_pcsx2gs.sh`. Ключевое: `GS/GS.cpp` (`OpenGSDevice`, `GSopen`, `GSvsync`), `GS/Renderers/Vulkan/GSDeviceVK.cpp` (`Create` ~2456, `CreateDeviceAndSwapChain` ~3026, `CreateDevice` ~556), `VKSwapChain.cpp` (`CreateVulkanSurface` ~69, Android-ветка), `common/WindowInfo.h`. Каталог мог пропасть из песочницы: восстановить `scripts/fetch_pcsx2gs.sh`.
+- `third_party/adrenotools/`: нужен `VKLoader.cpp`.
+- `CMakeLists.txt` (корень): блок `PS2_JNI` (~728–760), `up_android` линкуется с `ps2runtime pcsx2gs_bridge android log aaudio dl m`, флаг `-Wl,-z,max-page-size=16384`.
+- `scripts/android.sh`: `-DANDROID_PLATFORM=android-26`, `-DANDROID_STL=c++_static`, strip в `jniLibs/arm64-v8a/libup_android.so`, затем `:app:assembleDebug`.
+
+Рантайм (`runtime/src/`):
+
+- `live_build.cpp` (~129–140): `spawn` (`posix_spawn` только для API ≥ 28).
+- `ee_live.cpp` (1810): сообщение «no C++ compiler found» (при инициализации).
+- `dispatch.cpp` (395–410): `[ee] no translated code at …`, `halt`.
+- `system.cpp` (~1518): имена потоков, `ps2 gpu` = «window and drawing (GPU)».
+- `hw.cpp` (269): `[gs] SetGsCrt …`.
+- `gs/gs.cpp`: GS-рантайм. `disc.cpp`: диск.
+
+Эмулятор и CI:
+
+- `android/ci/emulator-check.sh`: установка (`adb install -r -t`), подпись (`apksigner`), `LOAD alignment` и зависимости, `pidof`, `GAME CRASHED`, tombstone, `uiautomator dump`, `screencap` (доля чёрного), аннотации через `trap finish EXIT`.
+- `android/ci/prepare_disc.sh` (gdown + extract, статус в `status.txt`), `android/ci/extract_boot.py` (pycdlib; zip/7z).
+- `scripts/ci/recompile.sh`, `scripts/port.sh` (`translate` → `games/<game>/eerecomp.log`), `scripts/ci/translation_report.py`.
+- `android/signing/upandroid.p12` (sideload-ключ, пароль `upandroid-sideload` прописан в `android/app/build.gradle.kts`, alias `upandroid`). Для релиза заменить на приватный ключ через секреты (нужны права на секреты).
+
+Документы: `android/PORT_STATUS.md`, `android/PORT_SCOPE.md`, `docs/ee-live.md`, `docs/vu-live.md`.
+
+## 10. Открытые вопросы
+
+- **Версия Android на телефоне пользователя** (не указана). От неё зависит, отличается ли его падение от эмуляторного.
+- **Лог с телефона** (`adb logcat -d` сразу после краша). Без него нельзя подтвердить, что это тот же `ps2 gpu`.
+- Что именно на телефоне: «Не устанавливается», «закрывается при открытии» или «закрывается после PLAY» (пользователь: открывается, PLAY, 2–4 с, краш).
+- Лицензия: PCSX2 GPL-3 против MIT репозитория. Не решено.
+- Символы PlayStation (`41f300f`) не одобрены пользователем.
+- Скорость на устройстве не измерена (CI-замер: 7.11 fps на `95d7167`, 4.82 fps на `22f8e7c`, это не устройство).
+- Vulkan-шейдеры на реальном устройстве не проверены. `GSDeviceVK` читает `shaders/vulkan/{tfx,convert,present,interlace}.glsl`; ассеты в `android/app/src/main/assets/resources/shaders/vulkan/`, `IsoCacheProcessor.kt:142` копирует в `cacheDir/resources`.
+- Полярность `field` в `GSvsync` не подтверждена (`grep "GSvsync("` не находит вызывающий код).
+- Не реализованы: `save_vram`/`load_vram`, OSD, `kEndPacket`, `set_osd`, `snapshot`.
+- `buildAfsFastIndex`, `unpackImsArchive`: не подтверждены для Up.
+- Kotlin-прогоны `android-kotlin` (`47437046434`, `47437217017`): результат неизвестен.
+- `recompile.yml` в режиме AOT (`!live`): проверить, что `--live-image` не используется в проде.
+- `stub()` в `up_android.cpp` (getPerformanceStats, setAudioChannelVolumes, setHudLayout, setAudioConfig) пишет «not implemented».
+- `IsoCacheProcessor.kt` и `SaveManager.kt`: заменить `SLUS-21503`/`SLUS_215.03` на Up.
+- `gs-cache` не создаётся (`Failed to open index file …`): проверить путь кэша GS.
+
+## 11. Рекомендуемый порядок работы для следующего исполнителя
+
+1. Попросить у пользователя логкат с телефона (`adb logcat -d`) и версию Android. Если логката не будет, работать по эмулятору.
+2. Найти draw/present, на котором падает GS (§4, пункт 2). Добавить логи в `gs_bridge.cpp` и `GSDeviceVK` (через эталон). Прогнать `android-emulator` (см. §5) с `apk_run_id` текущей сборки, если изменения только в скриптах; если меняется нативный код, сначала `recompile.yml` (`build_android=true`, около 25–30 минут; при `foojay`-ошибке `gh run rerun <RUN> --failed`).
+3. Когда падение найдено: исправить, пересобрать APK, прогнать эмулятор, записать результат в issue #1.
+4. Затем: чёрный экран (после исправления падения), `disc_uri.txt`, `SLUS-21503` в Kotlin, `gs-cache`, `stub()`.
+5. Ответить пользователю по-русски. Не утверждать «работает», пока нет подтверждения от CI или телефона.
+
+Что следующий исполнитель не должен делать без согласия пользователя: переименовывать внутренние имена `godhand_*`, менять пакет `org.ps2recomp.upandroid`, менять название «Disney·Pixar Up», добавлять символы PlayStation.
