@@ -180,7 +180,9 @@ void update_window(void* surface, uint32_t width, uint32_t height)
 {
 	WindowInfo window;
 	window.type = WindowInfo::Type::Android;
-	window.surface_handle = surface;
+	// The ANativeWindow is the window handle: VKSwapChain::CreateVulkanSurface reads window_handle for Android, and with
+	// surface_handle (used on macOS only) the surface was never made, so the device creation failed without a message.
+	window.window_handle = surface;
 	window.surface_width = width;
 	window.surface_height = height;
 	// Set before taking the bridge lock: the glue has its own lock, and GS reads the window from it.

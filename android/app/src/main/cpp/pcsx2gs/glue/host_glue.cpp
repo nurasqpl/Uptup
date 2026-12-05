@@ -249,10 +249,21 @@ Pcsx2Config::GSOptions::GSOptions()
 {
 }
 
+// The names PCSX2 shows for each renderer (Config.h). The Android build has only VK and OGL in use.
 const char* Pcsx2Config::GSOptions::GetRendererName(GSRendererType type)
 {
-	(void)type;
-	return "Unknown";
+	switch (type)
+	{
+		case GSRendererType::Auto: return "Auto";
+		case GSRendererType::DX11: return "Direct3D 11";
+		case GSRendererType::DX12: return "Direct3D 12";
+		case GSRendererType::Metal: return "Metal";
+		case GSRendererType::Null: return "Null";
+		case GSRendererType::OGL: return "OpenGL";
+		case GSRendererType::SW: return "Software";
+		case GSRendererType::VK: return "Vulkan";
+		default: return "Unknown";
+	}
 }
 
 bool Pcsx2Config::GSOptions::RestartOptionsAreEqual(const GSOptions& right) const
