@@ -34,8 +34,11 @@ apk=$(find "$apk_dir" -name '*.apk' | head -n 1)
 [ -n "$apk" ] || { say "no APK in $apk_dir"; exit 1; }
 say "APK: $(basename "$apk") ($(stat -c %s "$apk") bytes)"
 # the signing key: a phone updates an installed app only with an APK signed by the same key (android/signing/upandroid.p12)
-cert=$(unzip -p "$apk" 'META-INF/*.RSA' 2>/dev/null | openssl pkcs7 -inform DER -print_certs 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | head -n 1)
-say "signed with: ${cert:-no v1 (JAR) signature found}"
+# (apksigner from the SDK: the APK is signed with the v2 scheme, which only apksigner reads)
+apksigner=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort | tail -n 1)
+cert=""
+[ -n "$apksigner" ] && cert=$("$apksigner" verify --print-certs "$apk" 2>/dev/null | grep -m1 'SHA-256')
+say "signed with: ${cert:-unknown (no apksigner, or the signature did not verify)}"
 
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
