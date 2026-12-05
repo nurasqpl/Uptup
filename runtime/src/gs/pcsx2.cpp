@@ -183,7 +183,10 @@ bool attach(int kind, void *surface, std::uint32_t width, std::uint32_t height)
             std::fprintf(stderr, "[gs] pcsx2: the GS could not be opened on this surface (neither Vulkan nor OpenGL ES)\n");
             return false;
         }
-        std::fprintf(stderr, "[gs] pcsx2: the GS draws with %s\n", pcsx2gs_bridge::renderer_name());
+        // The scale belongs in this line: a phone draws 4x the pixels of a desktop at 2x, and a wrong scale looks exactly
+        // like a slow phone (it caused a fall from 9 fps to 5 until the setting read one step off).
+        std::fprintf(stderr, "[gs] pcsx2: the GS draws with %s at %.2fx internal resolution\n", pcsx2gs_bridge::renderer_name(),
+                     static_cast<double>(g_scale));
         g_opened = true;
         for (const EarlyChunk &c : g_early) send_gif(c.path, c.bytes.data(), c.qwc);
         g_early.clear();

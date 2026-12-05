@@ -473,7 +473,9 @@ void start_runtime_locked() {
         const double now = audio_seconds();
         g.pipe->frame(now);
         const double started = now;
-        while (g.pipe->full() && audio_seconds() - started < 0.25) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        // 40 ms: enough to let the sound drain below the pace mark, small enough that a game at 5 fps does not lose a
+        // fifth of each frame to it (the desktop can afford a second here because it runs at 60).
+        while (g.pipe->full() && audio_seconds() - started < 0.04) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         // The wait is not the game being slow: the speed measured from the frames must not include it, or the sound is
         // stretched twice for the same cause.
         g.pipe->note_wait(audio_seconds() - started);
@@ -651,17 +653,16 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIE
     stub("setFpsMode (the picture's rate is the game's own; the app does not cap it)");
 }
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
-// The scale the settings offer: 0 is 0.75x, 1 is 1.0x, then 2x, 3x and 4x (SettingsDialog's list). The picture's
-// resolution is the one place where a slower phone can win real speed: the GS draws every triangle at this scale, so
-// 0.75x is 44% fewer pixels than 1x. Kept and applied again in open_gs, because the setting can change while the game
-// runs and the GS is re-created with the window.
+// SettingsRepository.resolutionIdx is 1-based (the dialog's list is offset by one: its first row, 0.75x, is index 1);
+// 0 is never stored. Reading it as 0-based put every choice one step too high - "1.0x" drew at 2x, four times the
+// pixels on a mid-range phone, and the frame rate fell from 9 to 5. The scale the GS gets is the choice itself.
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint idx) {
-    static const float kScales[] = {0.75f, 1.0f, 2.0f, 3.0f, 4.0f};
-    const int clamped = idx < 0 ? 0 : (idx > 4 ? 4 : idx);
-    g.scale.store(kScales[clamped]);
+    static const float kScales[] = {0.75f, 1.0f, 2.0f, 3.0f, 4.0f};  // index 1..5 -> 0.75x .. 4x
+    const int clamped = idx < 1 ? 1 : (idx > 5 ? 5 : idx);
+    g.scale.store(kScales[clamped - 1]);
     if (pcsx2gs_bridge::is_open()) {
-        pcsx2gs_bridge::set_scale(kScales[clamped]);
-        logf("[gs] the internal resolution is now %.2fx (the setting: %d)", static_cast<double>(kScales[clamped]), clamped);
+        pcsx2gs_bridge::set_scale(kScales[clamped - 1]);
+        logf("[gs] the internal resolution is now %.2fx (the setting: %d)", static_cast<double>(kScales[clamped - 1]), clamped);
     }
 }
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }

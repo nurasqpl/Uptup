@@ -1167,8 +1167,17 @@ const FastCores &fast_cores() {
             all.push_back(FastCore{i, static_cast<int>(khz)});
         }
         if (all.empty()) return f;
-        // The fast group is every core within 15% of the fastest: a phone with four equal cores keeps all of them, a
-        // big.LITTLE one keeps its big cores and drops the LITTLE ones that would halve the emulation's speed.
+        // A group only exists when the phone really has cores of different speed. If every core reports the same
+        // ceiling (many Android kernels report the cluster maximum for every core, and emulators report one number for
+        // all), the readings say nothing about which core is big: pinning by them is a guess, and a wrong guess is a
+        // little core for the emulation (5 fps where the scheduler alone gave 9). So: no difference, no pinning.
+        int min_khz = all.front().khz;
+        f.max_khz = 0;
+        for (const FastCore &core : all) {
+            min_khz = std::min(min_khz, core.khz);
+            f.max_khz = std::max(f.max_khz, core.khz);
+        }
+        if (f.max_khz - min_khz < f.max_khz / 10) return f;  // under 10% apart: one group, nothing to choose between
         const int slowest_big = static_cast<int>(f.max_khz * 0.85);
         for (const FastCore &core : all)
             if (core.khz >= slowest_big) f.cores.push_back(core);
@@ -1214,17 +1223,20 @@ void thread_tune(Who who) {
     }
     if (os::env("PS2_BIG_ONLY") == "0") return;
     const FastCores &fast = fast_cores();
-    if (fast.cores.empty()) return;
+    // One core per heavy thread, or nothing: with two fast cores the emulation, the vector units and the picture would
+    // share them, and the three of them need three cores to run side by side. Pinning them all to the same pair made
+    // the game slower than leaving the scheduler free (measured on a phone: 5 fps against 9).
+    if (fast.cores.size() < 3) {
+        if (who == Who::Emulation && !os::env("PS2_CORES").empty())
+            std::fprintf(stderr, "[tune] the phone has %zu fast core(s): the scheduler places the threads (no pinning)\n",
+                         fast.cores.size());
+        return;
+    }
     // The emulation gets its own fast core; the vector units and the picture take the next ones, so that the three heavy
     // threads do not queue behind each other on one core.
     cpu_set_t set;
     CPU_ZERO(&set);
-    if (fast.cores.size() < 3) {
-        // Too few fast cores to give each thread one: the whole fast group, and the scheduler decides inside it.
-        for (const FastCore &core : fast.cores) CPU_SET(core.id, &set);
-    } else {
-        CPU_SET(fast.cores[static_cast<std::size_t>(who) % fast.cores.size()].id, &set);
-    }
+    CPU_SET(fast.cores[static_cast<std::size_t>(who) % fast.cores.size()].id, &set);
     // sched_setaffinity(0, ...) sets the calling thread on every Linux (bionic does not declare pthread_setaffinity_np).
     const int applied = sched_setaffinity(0, sizeof set, &set);
     if (who == Who::Emulation && (!os::env("PS2_CORES").empty() || applied != 0)) {
