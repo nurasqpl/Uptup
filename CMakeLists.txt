@@ -746,6 +746,8 @@ if(PS2_JNI)
         target_link_libraries(up_android PRIVATE -Wl,--whole-archive ps2game -Wl,--no-whole-archive)
     endif()
     target_link_libraries(up_android PRIVATE ps2runtime pcsx2gs_bridge android log aaudio dl m)
+    # 16 KB load alignment: the phones that run 16 KB pages (Android 15 and later) refuse a library aligned to 4 KB
+    target_link_options(up_android PRIVATE -Wl,-z,max-page-size=16384)
     set_target_properties(up_android PROPERTIES OUTPUT_NAME up_android)
 endif()
 

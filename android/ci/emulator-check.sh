@@ -21,6 +21,9 @@ say() { echo "$*" | tee -a "$report"; }
 apk=$(find "$apk_dir" -name '*.apk' | head -n 1)
 [ -n "$apk" ] || { say "no APK in $apk_dir"; exit 1; }
 say "APK: $(basename "$apk") ($(stat -c %s "$apk") bytes)"
+# the signing key: a phone updates an installed app only with an APK signed by the same key (android/signing/upandroid.p12)
+cert=$(unzip -p "$apk" 'META-INF/*.RSA' 2>/dev/null | openssl pkcs7 -inform DER -print_certs 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | head -n 1)
+say "signed with: ${cert:-no v1 (JAR) signature found}"
 
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
@@ -39,6 +42,9 @@ unzip -q -o "$apk" 'lib/arm64-v8a/libup_android.so' -d "$lib_dir" 2> /dev/null |
 so="$lib_dir/lib/arm64-v8a/libup_android.so"
 if [ -f "$so" ]; then
   syms=$(readelf --dyn-syms -W "$so" 2> /dev/null)
+  # the load alignment (16 KB pages need 0x4000) and the libraries the phone must provide
+  say "  LOAD alignment: $(readelf -lW "$so" 2> /dev/null | awk '/LOAD/ {print $NF}' | sort -u | tr '\n' ' ')"
+  say "  needed libraries: $(readelf -dW "$so" 2> /dev/null | awk '/NEEDED/ {gsub(/[][]/, "", $NF); printf "%s ", $NF}')"
   say "libup_android.so in the APK: $(stat -c %s "$so") bytes, $(echo "$syms" | wc -l) dynamic symbols"
   # the game's code: EE units (unit_XXXX, namespace gen), VU programs (vu1_), the runtime's (ps2::); the mangled names keep these words
   say "  EE unit names: $(echo "$syms" | grep -c -E 'unit_[0-9A-F]{4}')  VU program names: $(echo "$syms" | grep -c -E 'vu1_')  namespace gen: $(echo "$syms" | grep -c '3gen')  runtime ps2: $(echo "$syms" | grep -c '_ZN3ps2')"

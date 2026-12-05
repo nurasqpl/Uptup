@@ -20,11 +20,25 @@ android {
         }
     }
 
+    // One fixed key for every build (android/signing/upandroid.p12, a sideload key kept in the repository). The debug key
+    // of a build machine is made anew on each machine, and an APK signed with another key does not install over this one.
+    signingConfigs {
+        create("upandroid") {
+            storeFile = file("../signing/upandroid.p12")
+            storePassword = "upandroid-sideload"
+            keyAlias = "upandroid"
+            keyPassword = "upandroid-sideload"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("upandroid")
+        }
         release {
             isDebuggable = false
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug") // Debug signing for release testing
+            signingConfig = signingConfigs.getByName("upandroid")
         }
     }
 
