@@ -17,6 +17,10 @@ on:
         description: 'Run id of the recompile run to take the APK from (empty = the newest successful one on this branch)'
         required: false
         default: ''
+      api_level:
+        description: 'Android version of the emulator (26 = Android 8.0, the oldest the app runs on; 30 = Android 11)'
+        required: false
+        default: '30'
       drive_url:
         description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
         required: false
@@ -64,7 +68,7 @@ jobs:
       - name: Start the emulator and check the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ inputs.api_level || 30 }}
           target: google_apis
           arch: x86_64
           cores: 2
