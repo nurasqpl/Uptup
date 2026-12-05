@@ -3,7 +3,6 @@
 # 1. installs the APK, 2. puts the Up disc and its cache into the app's folder as root (adb root, google_apis image):
 # the app then finds the cache and opens the disc itself on PLAY (openDiscForGame), as it does on a phone,
 # 3. starts the app, taps PLAY, waits, and writes the report: the process, the screen text, the app's and the GS's log lines.
-# 3. starts the app, taps PLAY, waits, and writes the report: the process, the screen text, the app's and the GS's log lines.
 # The report goes to the annotations of the run (the artifact cannot be fetched from outside GitHub).
 set -uo pipefail
 
@@ -124,6 +123,21 @@ adb pull /sdcard/window.xml "$out/window_end.xml" > /dev/null 2>&1
 texts=$(grep -o 'text="[^"]\+"' "$out/window_end.xml" 2>/dev/null | sed 's/^text="//; s/"$//' | head -n 20 | tr '\n' '|')
 
 if [ -n "$pid" ]; then say "app: running (pid $pid) after ${wait_seconds} s"; status=0; else say "app: NOT running after ${wait_seconds} s"; status=1; fi
+# A native crash (the game runs in the app's process, so a crash kills it even when the app is listed again later): the
+# fatal-signal line, and the tombstone's backtrace (the device's copy of the stripped library keeps the dynamic symbols).
+crash=$(grep -m1 -E 'Fatal signal|F/DEBUG.*signal [0-9]+' "$out/logcat.txt" | cut -c1-240)
+if [ -n "$crash" ]; then
+  status=1
+  say "GAME CRASHED: $crash"
+  tomb=$(adb shell 'ls -t /data/tombstones 2>/dev/null | head -n 1' | tr -d '\r')
+  if [ -n "$tomb" ]; then
+    adb shell cat "/data/tombstones/$tomb" 2>/dev/null | tr -d '\r' > "$out/tombstone.txt"
+    say "tombstone $tomb: the crashed thread and its backtrace:"
+    grep -E 'name: |signal [0-9]+|#[0-9][0-9] pc |Abort message' "$out/tombstone.txt" | head -n 30 | cut -c1-240 >> "$report"
+  else
+    say "no tombstone in /data/tombstones"
+  fi
+fi
 say "focus: $focus"
 say "screen texts: ${texts:-none (a game screen has no texts)}"
 # the screen: the share of black pixels of a raw screenshot (its header is the width and the height, then RGBA pixels)
