@@ -37,6 +37,7 @@ std::mutex g_state_mutex;
 std::mutex g_gs_mutex;
 float g_scale = 1.0f;
 bool g_vsync = false;
+bool g_opengl = false;           // the app's choice: the OpenGL ES renderer instead of Vulkan
 bool g_opened = false;          // the GS is open (after the first attach with a surface)
 void *g_surface = nullptr;      // the ANativeWindow the GS draws into; null while the app has no surface
 std::uint64_t g_regs[15] = {};  // the EE's writes to the privileged registers, PS2 map order (0x12000000 + 0x10 * i)
@@ -67,17 +68,19 @@ void send_gif(int path, const std::uint8_t *data, std::uint32_t qwc)
 
 bool enabled() { return g_on.load(std::memory_order_acquire); }
 
-void configure(bool on, float scale, bool vsync)
+void configure(bool on, float scale, bool vsync, bool opengl)
 {
 #ifdef PS2_PCSX2GS
     std::lock_guard<std::mutex> lock(g_gs_mutex);
     g_scale = scale > 0.0f ? scale : 1.0f;
     g_vsync = vsync;
+    g_opengl = opengl;
     g_on.store(on, std::memory_order_release);
 #else
     if (on) std::fprintf(stderr, "[gs] PS2_GS_BACKEND=pcsx2 needs the Android build with PS2_PCSX2GS: using the runtime's own renderer\n");
     (void)scale;
     (void)vsync;
+    (void)opengl;
     g_on.store(false, std::memory_order_release);
 #endif
 }
@@ -175,10 +178,12 @@ bool attach(int kind, void *surface, std::uint32_t width, std::uint32_t height)
         pcsx2gs_bridge::OpenParams params;
         params.scale = g_scale;
         params.vsync = g_vsync;
+        params.opengl = g_opengl;
         if (!pcsx2gs_bridge::open(params)) {
-            std::fprintf(stderr, "[gs] pcsx2: the GS could not be opened on this surface\n");
+            std::fprintf(stderr, "[gs] pcsx2: the GS could not be opened on this surface (neither Vulkan nor OpenGL ES)\n");
             return false;
         }
+        std::fprintf(stderr, "[gs] pcsx2: the GS draws with %s\n", pcsx2gs_bridge::renderer_name());
         g_opened = true;
         for (const EarlyChunk &c : g_early) send_gif(c.path, c.bytes.data(), c.qwc);
         g_early.clear();

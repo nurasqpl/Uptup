@@ -27,11 +27,16 @@ struct OpenParams
 {
 	float scale;           // internal resolution multiplier (1 = native)
 	bool vsync;            // true = wait for the display (FIFO), false = no wait
+	bool opengl;           // true = the OpenGL ES renderer (the app's "safe compatibility" choice), false = Vulkan
 };
 
-// Folder with PCSX2's "shaders/" (must be a real file path; the APK's assets are copied here first).
+// Folder with PCSX2's "shaders/" (must be a real file path; the APK's assets are copied here first), and the folder for
+// PCSX2's caches (it must exist: the GS writes its shader and pipeline caches there and only logs a failure otherwise).
 // Must be called before open().
 void set_folders(const char* resources, const char* cache);
+
+// The renderer that open() created: "Vulkan" or "OpenGL ES". Empty until open() succeeds.
+const char* renderer_name();
 
 // Creates the Vulkan device and the renderer. The render window must be set first (pcsx2gs_glue_set_window); its
 // size is the window's own, not a parameter here.

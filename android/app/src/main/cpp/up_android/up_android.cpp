@@ -558,7 +558,7 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_clearSessionSpi
 
 // The window: an ANativeWindow from the app's Surface. The first call starts the game; a later one (the app came back) attaches the new window.
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreated(JNIEnv *env, jobject, jobject surface, jint width, jint height,
-                                                                           jint, jint, jint, jint) {
+                                                                           jint renderer_idx, jint, jint, jint) {
     ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
     if (!window) {
         logf("[window] the surface has no native window");
@@ -588,6 +588,10 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreate
         logf("[boot] no disc: choose the game first");
         return;
     }
+    // The renderer the app chose: SettingsRepository.rendererIdx 0 = Vulkan, 1 = OpenGL ES ("Safe Compatibility").
+    // read by the runtime's gs::init(), which runs once in start_runtime_locked().
+    ps2::os::set_env("PS2_PCSX2_RENDERER", renderer_idx == 1 ? "opengl" : "vulkan");
+    logf("[gs] renderer from the app: %s", renderer_idx == 1 ? "OpenGL ES" : "Vulkan");
     if (!g.started) start_runtime_locked();
     if (!ps2::attach_window(target)) logf("[window] the GS could not attach the window (%dx%d)", width, height);
     if (!g.started) start_game_locked();

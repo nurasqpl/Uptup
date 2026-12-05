@@ -119,10 +119,12 @@ DisplayRegs display_regs();
 
 // PCSX2's GS as the renderer (Android build with PS2_PCSX2GS; gs/pcsx2.cpp). Off unless the backend is configured: then the
 // GIF packets that gif.cpp would draw go to PCSX2's GS, which presents the picture at each vsync (present() and display() do
-// nothing; copy_frame() gives nothing). Set from init(): PS2_GS_BACKEND=pcsx2, PS2_PCSX2_SCALE, PS2_PCSX2_VSYNC.
+// nothing; copy_frame() gives nothing). Set from init(): PS2_GS_BACKEND=pcsx2, PS2_PCSX2_SCALE, PS2_PCSX2_VSYNC,
+// PS2_PCSX2_RENDERER=opengl (the OpenGL ES renderer; Vulkan otherwise. If the chosen one cannot be made, the bridge tries
+// the other and says which one it got).
 namespace pcsx2 {
 bool enabled();
-void configure(bool on, float scale, bool vsync);
+void configure(bool on, float scale, bool vsync, bool opengl);
 // gif.cpp: one packet of one path (1 to 3), the drawing thread (or the emulation thread without one).
 void gif(int path, const std::uint8_t *data, std::uint32_t qwc);
 // read_image: the next qwords of a local-to-host transfer, after flush_and_wait().

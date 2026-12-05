@@ -17,11 +17,16 @@
 #include "GSDumpReplayer.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
+#include "Input/InputManager.h"
 #include "common/CrashHandler.h"
 #include "common/FileSystem.h"
 #include "common/HostSys.h"
 #include "common/Image.h"
 
+#include "imgui.h"
+#include "imgui_internal.h"  // ImGuiContext::WithinFrameScope (the frame state) is only defined there
+
+#include <algorithm>
 #include <android/log.h>
 #include <memory>
 #include <mutex>
@@ -41,11 +46,24 @@ std::optional<WindowInfo> g_window;
 double g_vertical_frequency = 59.94;
 }
 
-// Used by the JNI layer: the render window (an ANativeWindow in WindowInfo::surface_handle).
+// Used by the JNI layer: the render window (an ANativeWindow in WindowInfo::window_handle).
 void pcsx2gs_glue_set_window(const WindowInfo& window)
 {
 	std::lock_guard<std::mutex> lock(pcsx2gs_glue::g_mutex);
 	pcsx2gs_glue::g_window = window;
+}
+
+// The window as the glue holds it now (the size changes with the surface): ImGuiManager lays its display out on it.
+std::optional<WindowInfo> pcsx2gs_glue_window()
+{
+	std::lock_guard<std::mutex> lock(pcsx2gs_glue::g_mutex);
+	return pcsx2gs_glue::g_window;
+}
+
+// After a failed GSopen: PCSX2's GS releases the window on the failure path (Host::ReleaseRenderWindow), and the port's
+// ReleaseRenderWindow keeps the window (see below), so nothing is lost; this is here for the day it changes.
+void pcsx2gs_glue_restore_window()
+{
 }
 
 void pcsx2gs_glue_set_vertical_frequency(double hz)
@@ -154,18 +172,207 @@ double GetVerticalFrequency()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// ImGui (the in-game menu and OSD are off in the port: the calls do nothing)
+// ImGui (PCSX2's in-game menu is off in the port, but the frame itself is required)
 // ---------------------------------------------------------------------------------------------------------------------
+// The GS devices call ImGui::Render() at *every* present (GSDeviceVK::RenderImGui, GSDeviceOGL::RenderImGui) and build a
+// frame through ImGuiManager, so a context and a running frame must exist even when nothing is drawn. With no context,
+// GetDrawData() dereferences the null context (GImGui) and the first present after SetGsCrt died with SIGSEGV at
+// address 0x4 in the ps2 gpu thread: the crash this port started with. PCSX2's own ImGuiManager.cpp is not part of the
+// pinned tree (only its header is), so this is the frame-only part of it: no fonts beyond ImGui's built-in one, no
+// styles, no OSD, no in-game menu.
+//
+// Threads: the context is the global GImGui (not thread-local), so the UI thread may create it while the GS thread
+// draws it. Only the GS thread builds frames (PCSX2's contract: NewFrame and Render on one thread).
 namespace ImGuiManager
 {
-bool Initialize() { return true; }
-void NewFrame() {}
-void ReloadFonts() {}
-void RenderOSD() {}
-void RequestScaleUpdate() {}
-void Shutdown(bool clear_state) { (void)clear_state; }
-void SkipFrame() {}
-void WindowResized() {}
+namespace
+{
+std::mutex g_imgui_mutex;
+ImFont* g_standard_font = nullptr;
+float g_global_scale = 1.0f;
+
+// Starts a frame. Caller holds g_imgui_mutex (or is inside a call that does): the public NewFrame() and SkipFrame()
+// call it too, and std::mutex is not recursive.
+void BeginFrameLocked()
+{
+	if (!ImGui::GetCurrentContext())
+		return;
+	ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+	ImGui::NewFrame();
+}
+} // namespace
+
+bool Initialize()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	if (!ImGui::GetCurrentContext())
+	{
+		ImGui::CreateContext();
+		ImGuiIO& io = ImGui::GetIO();
+		io.IniFilename = nullptr;
+		// Both backends of the pinned tree upload the atlas through ImGuiPlatformIO::Textures (RendererHasTextures).
+		io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
+		io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+		io.DisplaySize = ImVec2(640.0f, 480.0f);
+		g_standard_font = io.Fonts->AddFontDefault();
+	}
+
+	// A frame is open once Initialize() returns: the GS calls NewFrame() after every present, and the first present
+	// comes before any. PCSX2's ImGuiManager::Initialize ends with a NewFrame() for the same reason.
+	if (!ImGui::GetCurrentContext()->WithinFrameScope)
+		BeginFrameLocked();
+	return true;
+}
+
+void NewFrame()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	BeginFrameLocked();
+}
+
+// Called just before the devices call ImGui::Render(); the port draws no OSD or menu here.
+void RenderOSD()
+{
+}
+
+// A skipped frame never reaches EndPresent(), so the open frame is closed here and the next opened, as PCSX2's
+// ImGuiManager::SkipFrame does.
+void SkipFrame()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	if (!ImGui::GetCurrentContext())
+		return;
+	if (ImGui::GetCurrentContext()->WithinFrameScope)
+		ImGui::EndFrame();
+	BeginFrameLocked();
+}
+
+void WindowResized()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	if (!ImGui::GetCurrentContext())
+		return;
+	const std::optional<WindowInfo> window = pcsx2gs_glue_window();
+	ImGui::GetIO().DisplaySize = ImVec2(static_cast<float>(std::max(window ? window->surface_width : 0u, 1u)),
+		static_cast<float>(std::max(window ? window->surface_height : 0u, 1u)));
+}
+
+void RequestScaleUpdate()
+{
+}
+
+void ReloadFonts()
+{
+}
+
+float GetWindowWidth()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	const std::optional<WindowInfo> window = pcsx2gs_glue_window();
+	return static_cast<float>(window ? window->surface_width : 0u);
+}
+
+float GetWindowHeight()
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	const std::optional<WindowInfo> window = pcsx2gs_glue_window();
+	return static_cast<float>(window ? window->surface_height : 0u);
+}
+
+float GetGlobalScale()
+{
+	return g_global_scale;
+}
+
+ImFont* GetStandardFont()
+{
+	return g_standard_font;
+}
+
+ImFont* GetFixedFont()
+{
+	return g_standard_font;
+}
+
+ImFont* GetOSDFont()
+{
+	return g_standard_font;
+}
+
+float GetFontSizeStandard()
+{
+	return 15.0f;
+}
+
+float GetFontSizeMedium()
+{
+	return 17.0f;
+}
+
+float GetFontSizeLarge()
+{
+	return 21.0f;
+}
+
+bool WantsTextInput()
+{
+	return false;
+}
+
+bool WantsMouseInput()
+{
+	return false;
+}
+
+void AddTextInput(std::string str)
+{
+}
+
+void UpdateMousePosition(float x, float y)
+{
+}
+
+bool ProcessPointerButtonEvent(InputBindingKey key, float value)
+{
+	return false;
+}
+
+bool ProcessPointerAxisEvent(InputBindingKey key, float value)
+{
+	return false;
+}
+
+bool ProcessHostKeyEvent(InputBindingKey key, float value)
+{
+	return false;
+}
+
+bool ProcessGenericInputEvent(GenericInputBinding key, InputLayout layout, float value, u32 controller_id)
+{
+	return false;
+}
+
+void ProcessGenericAxisEvent(GenericInputBinding negative_key, GenericInputBinding positive_key, InputLayout layout,
+	float value, u32 controller_id)
+{
+}
+
+void SwapGamepadNorthWest(bool value)
+{
+}
+
+bool IsGamepadNorthWestSwapped()
+{
+	return false;
+}
+
+void Shutdown(bool clear_state)
+{
+	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	if (ImGui::GetCurrentContext())
+		ImGui::DestroyContext();
+	g_standard_font = nullptr;
+}
 } // namespace ImGuiManager
 
 namespace FullscreenUI
@@ -245,8 +452,97 @@ Pcsx2Config EmuConfig;
 const char* Pcsx2Config::GSOptions::AspectRatioNames[] = {"Auto", "4:3", "16:9"};
 const char* Pcsx2Config::GSOptions::DEFAULT_CAPTURE_CONTAINER = "mp4";
 
+// The GS options (Pcsx2Config.cpp of the pinned tree, 138daa01). An empty constructor leaves the whole bitfield union at
+// whatever was on the stack before the first GSopen(): OsdShowIndicators, SkipDuplicateFrames, Mipmap, HWMipmap, the
+// user hacks and the rest came out random per run, which is a state PCSX2 never tests and never meant to support. The
+// values are the pinned tree's own; the three options that tree adds (DisablePS2DepthQuantization,
+// EnableAdrenoFramebufferFetch, ForceMaliFramebufferFetch) are here too.
 Pcsx2Config::GSOptions::GSOptions()
 {
+	bitsets[0] = 0;
+	bitsets[1] = 0;
+
+	PCRTCAntiBlur = true;
+	DisableInterlaceOffset = false;
+	PCRTCOffsets = false;
+	PCRTCOverscan = false;
+	IntegerScaling = false;
+	LinearPresent = GSPostBilinearMode::BilinearSmooth;
+	UseDebugDevice = false;
+	UseBlitSwapChain = false;
+	DisableShaderCache = false;
+	DisableFramebufferFetch = false;
+	DisablePS2DepthQuantization = false;
+	DisableVertexShaderExpand = false;
+	SkipDuplicateFrames = true;
+	AdvancedFrameDisplay = false;
+	OsdMessagesPos = OsdOverlayPos::TopLeft;
+	OsdPerformancePos = OsdOverlayPos::TopRight;
+	OsdShowSpeed = false;
+	OsdShowFPS = false;
+	OsdShowVPS = false;
+	OsdShowResolution = false;
+	OsdShowGSStats = false;
+	OsdShowCPU = false;
+	OsdShowGPU = false;
+	OsdShowGPUDebug = false;
+	OsdShowGPUStats = false;
+	OsdShowIndicators = true;
+	OsdShowFrameTimes = false;
+	OsdShowHardwareInfo = false;
+	OsdShowVersion = false;
+	OsdShowSettings = false;
+	OsdshowPatches = false;
+	OsdShowInputs = false;
+	OsdShowVideoCapture = true;
+	OsdShowInputRec = true;
+	OsdShowTextureReplacements = false;
+
+	HWDownloadMode = GSHardwareDownloadMode::Enabled;
+	HWSpinGPUForReadbacks = false;
+	HWSpinCPUForReadbacks = false;
+	GPUPaletteConversion = false;
+	AutoFlushSW = true;
+	PreloadFrameWithGSData = false;
+	Mipmap = true;
+	HWMipmap = true;
+	HWAccurateAlphaTest = false;
+	HWAA1 = false;
+	UseDebugBlend = false;
+	HWROV = false;
+	HWROVLogging = false;
+	HWROVBarriersVK = false;
+	EnableAdrenoFramebufferFetch = true;
+	ForceMaliFramebufferFetch = false;
+
+	ManualUserHacks = false;
+	UserHacks_AlignSpriteX = false;
+	UserHacks_AutoFlush = GSHWAutoFlushLevel::Disabled;
+	UserHacks_Limit24BitDepth = GSLimit24BitDepth::Disabled;
+	UserHacks_CPUFBConversion = false;
+	UserHacks_ReadTCOnClose = false;
+	UserHacks_DisableDepthSupport = false;
+	UserHacks_DisablePartialInvalidation = false;
+	UserHacks_DisableSafeFeatures = false;
+	UserHacks_DisableRenderFixes = false;
+	UserHacks_MergePPSprite = false;
+	UserHacks_ForceEvenSpritePosition = false;
+	UserHacks_BilinearHack = GSBilinearDirtyMode::Automatic;
+	UserHacks_NativePaletteDraw = false;
+
+	DumpReplaceableTextures = false;
+	DumpReplaceableMipmaps = false;
+	DumpTexturesWithFMVActive = false;
+	DumpDirectTextures = true;
+	DumpPaletteTextures = true;
+	LoadTextureReplacements = false;
+	LoadTextureReplacementsAsync = true;
+	PrecacheTextureReplacements = false;
+
+	EnableVideoCapture = true;
+	EnableVideoCaptureParameters = false;
+	EnableAudioCapture = true;
+	EnableAudioCaptureParameters = false;
 }
 
 // The names PCSX2 shows for each renderer (Config.h). The Android build has only VK and OGL in use.

@@ -196,10 +196,16 @@ class IsoCacheProcessor(private val context: Context) {
     fun ensureResourcesCopied() {
         try {
             val resDir = File(cacheDir, "resources")
+            // Both GS renderers read from resources: the Vulkan one its tfx.glsl, the OpenGL ES one its tfx_fs.glsl.
+            // Either file missing means the copy did not finish (a new asset folder over an old cache): copy again.
             val tfx = File(resDir, "shaders/vulkan/tfx.glsl")
-            if (!tfx.exists() || tfx.length() == 0L) {
+            val tfxGles = File(resDir, "shaders/opengl/tfx_fs.glsl")
+            if (!tfx.exists() || tfx.length() == 0L || !tfxGles.exists() || tfxGles.length() == 0L) {
                 copyAssetFolder("resources", resDir)
             }
+            // PCSX2's GS writes its shader index and pipeline cache here; it only logs a failure when the folder is
+            // missing (and the next launch recompiles every shader).
+            File(cacheDir, "gs-cache").mkdirs()
             // Ensure MODULES/IRX.IMS is unpacked if present
             val ims = File(cacheDir, "MODULES/IRX.IMS")
             val sdrdrv = File(cacheDir, "MODULES/SDRDRV.IRX")

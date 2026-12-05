@@ -218,3 +218,47 @@ Kotlin (`android/app/src/main/kotlin/org/ps2recomp/upandroid/`):
 5. Ответить пользователю по-русски. Не утверждать «работает», пока нет подтверждения от CI или телефона.
 
 Что следующий исполнитель не должен делать без согласия пользователя: переименовывать внутренние имена `godhand_*`, менять пакет `org.ps2recomp.upandroid`, менять название «Disney·Pixar Up», добавлять символы PlayStation.
+
+## 12. 2026-12-05 (вторая сессия): причина падения GS найдена, воспроизведена и исправлена
+
+**Причина падения (`SIGSEGV`, `0x4`, поток `ps2 gpu`) — нет контекста ImGui.**
+- `GSDeviceVK::RenderImGui()` (и `GSDeviceOGL::RenderImGui()`) вызывают `ImGui::Render()` и `ImGui::GetDrawData()` при
+  **каждом present**. GetDrawData берёт `GImGui->Viewports[0]`; наш `ImGuiManager::Initialize()` возвращал `true` без
+  `ImGui::CreateContext()`, `GImGui` был `null` → чтение по `null + смещение` → `SEGV_MAPERR` c адресом `0x4`.
+- Воспроизведено локально на точных исходниках imgui из `third_party` (1.92.9b): release-сборка
+  (`-O2 -DNDEBUG`) падает на той же последовательности с `si_addr=0x4`; с контекстом и кадром (`NewFrame` после
+  present, как у PCSX2) 5 кадров проходят, платформа отдаёт 1 текстуру атласа шрифта.
+- Почему не было раньше: это первый present после `[gs] SetGsCrt` (`GSRenderer::VSync → BeginPresentFrame →
+  EndPresentFrame → RenderImGui`). `IM_ASSERT(g.Initialized)` в release компилируется в ничто, поэтому падало не на
+  ассерте.
+
+**Исправления (эта сессия):**
+1. `pcsx2gs/glue/host_glue.cpp` — `ImGuiManager`: настоящий контекст ImGui (`CreateContext`, `RendererHasVtxOffset |
+   RendererHasTextures`, встроенный шрифт), `Initialize()` открывает кадр, `NewFrame/SkipFrame/WindowResized/Shutdown`
+   соблюдают контракт PCSX2; `GetWindowWidth/Height` берут размер окна глю. Мьютекс `g_imgui_mutex` есть, потому что
+   UI-поток создаёт контекст, а GS-поток рисует; `GImGui` — глобальный (не thread_local), потокобезопасно.
+   Проверено `g++ -fsyntax-only` против настоящих `imgui.h`/`imgui_internal.h`/`Config.h`.
+2. `pcsx2gs/glue/host_glue.cpp` — `Pcsx2Config::GSOptions::GSOptions()`: раньше был **пустой**. В этом дереве битфилды
+   (`OsdShowIndicators=true`, `SkipDuplicateFrames=true`, `Mipmap/HWMipmap=true`, `EnableAdrenoFramebufferFetch=true`
+   и т.д.) задаются **только** конструктором; пустой оставлял мусор со стека в опциях GS на каждый `GSopen`. Тело
+   скопировано из `Pcsx2Config.cpp` **этого же** коммита (138daa01) слово в слово.
+3. `pcsx2gs/glue/gs_bridge.cpp` — `open()` делает `GSopen` выбранным рендерером, а при неудаче пробует второй
+   (Vulkan ↔ OpenGL ES) и пишет `[gs] pcsx2: the GS draws with …`; `renderer_name()` для лога. `set_folders`
+   создаёт папку кэша GS (`<cache>/gs-cache`), из-за отсутствия которой падал `vulkan_shaders.idx` и pipeline cache.
+4. `runtime/src/gs/pcsx2.cpp`, `gs.cpp`, `gs.hpp` — `configure(..., bool opengl)`, переключатель
+   `PS2_PCSX2_RENDERER=vulkan|opengl` (читается в `gs::init()`).
+5. `up_android.cpp` — `rendererIdx` из Kotlin (0 = Vulkan, 1 = OpenGL ES) больше не игнорируется: пишется в
+   `PS2_PCSX2_RENDERER` перед стартом рантайма; в лог — выбранный рендерер.
+6. `IsoCacheProcessor.kt` — `ensureResourcesCopied` проверяет и `shaders/vulkan/tfx.glsl`, и
+   `shaders/opengl/tfx_fs.glsl` (иначе на старом кэше GLES-шейдеров не было), создаёт `gs-cache`.
+
+**Что проверить в CI (порядок):** `ci.yml` (desktop не сломан) → `recompile.yml` (APK) → `android-emulator.yml`
+(Vulkan, SwiftShader) → тот же прогон с `rendererIdx=1` (нужна подмена настройки на устройстве; эмулятор даёт только
+SwiftShader, у него есть GLES 3.2 через SwiftShader тоже — проверить обоими путями).
+
+**Остаётся после GS:** живой EE/VU на устройстве (в APK нет компилятора), скорость на реальном GPU, `save_vram`,
+`load_vram`, `disc_uri.txt`, лицензия.
+
+**Ограничение песочницы:** NDK и aarch64-тулчейна нет, `cmake` нет; полная компиляция — только в CI. Локально
+проверены `g++ -fsyntax-only`: `runtime/src/gs/gs.cpp`, `runtime/src/gs/pcsx2.cpp`, линза `ImGuiManager` +
+`GSOptions` против настоящих заголовков.

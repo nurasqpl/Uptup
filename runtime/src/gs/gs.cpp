@@ -563,7 +563,9 @@ void init() {
     if (const char *backend = std::getenv("PS2_GS_BACKEND"); backend && std::strcmp(backend, "pcsx2") == 0) {
         const char *scale = std::getenv("PS2_PCSX2_SCALE");
         const char *vsync = std::getenv("PS2_PCSX2_VSYNC");
-        pcsx2::configure(true, scale ? static_cast<float>(std::atof(scale)) : 1.0f, vsync && std::atoi(vsync) != 0);
+        const char *renderer = std::getenv("PS2_PCSX2_RENDERER");
+        const bool opengl = renderer && (std::strcmp(renderer, "opengl") == 0 || std::strcmp(renderer, "gles") == 0);
+        pcsx2::configure(true, scale ? static_cast<float>(std::atof(scale)) : 1.0f, vsync && std::atoi(vsync) != 0, opengl);
     }
 #ifdef PS2_GPU
     const char *backend = std::getenv("PS2_GS");

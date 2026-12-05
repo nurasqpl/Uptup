@@ -14,12 +14,17 @@
 #if defined(__ANDROID__)
 #include <android/log.h>
 #endif
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <string>
+#include <system_error>
 
-// From host_glue.cpp: the render window that Host::AcquireRenderWindow returns.
+// From host_glue.cpp: the render window that Host::AcquireRenderWindow returns, and putting it back after a failed
+// open (GSopen releases the window when it fails).
 void pcsx2gs_glue_set_window(const WindowInfo& window);
+void pcsx2gs_glue_restore_window();
 
 // The GS's privileged-register block (GS.h declares it; the bridge owns it, since it is what it hands to GSopen).
 alignas(16) u8 g_RealGSMem[Ps2MemSize::GSregs] = {};
@@ -31,6 +36,7 @@ namespace
 
 std::mutex g_mutex;
 bool g_open = false;
+GSRendererType g_renderer = GSRendererType::Auto;  // what open() created, for renderer_name()
 
 // GSPrivRegSet offsets (pcsx2/GS/GSRegs.h).
 constexpr uint32_t kRegStride = 0x10;
@@ -62,6 +68,23 @@ void set_folders(const char* resources, const char* cache)
 	std::lock_guard<std::mutex> lock(g_mutex);
 	EmuFolders::Resources = resources ? resources : "";
 	EmuFolders::Cache = cache ? cache : "";
+	// The GS writes its shader index and pipeline cache into Cache with plain open-for-write calls and only prints
+	// "Failed to open index file ... for writing" when that fails (no folders are made for it). Create it here.
+	if (!EmuFolders::Cache.empty())
+	{
+		std::error_code ec;
+		std::filesystem::create_directories(EmuFolders::Cache, ec);
+		if (ec)
+		{
+#if defined(__ANDROID__)
+			__android_log_print(ANDROID_LOG_WARN, "pcsx2gs", "cannot make the GS cache folder %s: %s",
+				EmuFolders::Cache.c_str(), ec.message().c_str());
+#else
+			std::fprintf(stderr, "pcsx2gs: cannot make the GS cache folder %s: %s\n", EmuFolders::Cache.c_str(),
+				ec.message().c_str());
+#endif
+		}
+	}
 }
 
 bool open(const OpenParams& params)
@@ -75,13 +98,36 @@ bool open(const OpenParams& params)
 #endif
 
 	// The render window comes from the glue (pcsx2gs_glue_set_window), which GS reads when it opens.
-	Pcsx2Config::GSOptions options;
-	options.Renderer = GSRendererType::VK;
-	options.UpscaleMultiplier = params.scale;
+	// The app asks for one renderer ("Vulkan" or "OpenGL ES"), and if its device cannot make it, the other one is tried:
+	// a phone whose driver has no usable Vulkan gets the same game on GLES instead of "Failed to create GS device".
+	// The order is the app's choice first, then the other renderer.
+	const GSRendererType first = params.opengl ? GSRendererType::OGL : GSRendererType::VK;
+	const GSRendererType second = params.opengl ? GSRendererType::VK : GSRendererType::OGL;
+	for (const GSRendererType renderer : {first, second})
+	{
+		Pcsx2Config::GSOptions options;  // its constructor sets the tree's defaults (see host_glue.cpp)
+		options.Renderer = renderer;
+		options.UpscaleMultiplier = params.scale;
+		// Vulkan talks to the whole swap chain of the surface; the GL context is bound to the window it opened with.
+		// Both read Host::AcquireRenderWindow, which returns the ANativeWindow the JNI layer stored.
+		const GSVSyncMode vsync = params.vsync ? GSVSyncMode::FIFO : GSVSyncMode::Disabled;
+		if (GSopen(options, renderer, g_RealGSMem, vsync, false))
+		{
+			g_renderer = renderer;
+			g_open = true;
+			return true;
+		}
+		// A failed open leaves a device and a window behind (GSopen calls Host::ReleaseRenderWindow on failure, so the
+		// window is taken again here): put the window back for the second try, and say clearly what was tried.
+		pcsx2gs_glue_restore_window();
+	}
+	return false;
+}
 
-	const GSVSyncMode vsync = params.vsync ? GSVSyncMode::FIFO : GSVSyncMode::Disabled;
-	g_open = GSopen(options, GSRendererType::VK, g_RealGSMem, vsync, false);
-	return g_open;
+const char* renderer_name()
+{
+	std::lock_guard<std::mutex> lock(g_mutex);
+	return g_renderer == GSRendererType::OGL ? "OpenGL ES" : g_renderer == GSRendererType::VK ? "Vulkan" : "";
 }
 
 void close()
