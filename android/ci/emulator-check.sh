@@ -118,6 +118,40 @@ fi
 # app's own controls: the emulator image asks again on every boot unless the device says otherwise.
 adb shell settings put secure immersive_mode_confirmations confirmed > /dev/null 2>&1
 
+# The GS renderer the app asks for (SettingsRepository.rendererIdx: 0 Vulkan, 1 OpenGL ES, 2 Auto), RENDERER=vulkan|opengl.
+# Written with a small Android program (the preferences file's XML cannot be written from the shell as the app's uid), and
+# written after the first start, which creates the app's data folder.
+case "${RENDERER:-vulkan}" in
+  opengl|gles) renderer_idx=1 ;;
+  auto) renderer_idx=2 ;;
+  *) renderer_idx=0 ;;
+esac
+say "renderer the app is asked for: ${RENDERER:-vulkan} (renderer_idx_v4=$renderer_idx)"
+
+# The preference file, written for the app: godhand_settings.xml holds renderer_idx_v4 (0 Vulkan, 1 OpenGL ES, 2 Auto).
+# The file is written whole (the app's other settings then take their defaults, which makes the run repeatable) and given
+# back to the app's uid, or the app cannot read it.
+if [ -d "/data/data/$pkg" ]; then
+  adb shell am force-stop "$pkg" > /dev/null 2>&1
+  cat > "$out/set-pref.sh" <<PREF
+set -e
+dir=/data/data/$pkg/shared_prefs
+mkdir -p \$dir
+cat > \$dir/godhand_settings.xml <<XML
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <int name="renderer_idx_v4" value="$renderer_idx" />
+</map>
+XML
+uid=\$(stat -c %u /data/data/$pkg)
+chown -R \$uid:\$uid \$dir
+echo "renderer_idx_v4=$renderer_idx, owner \$uid"
+PREF
+  adb push "$out/set-pref.sh" /data/local/tmp/ > /dev/null 2>&1
+  pref_out=$(adb shell sh /data/local/tmp/set-pref.sh 2>&1 | tr -d '\r' | tail -n 1)
+  say "renderer preference: ${pref_out:-not written}"
+fi
+
 adb logcat -c
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 20
@@ -217,6 +251,8 @@ PY
 # The arm64 -> x86_64 translator of the emulator, when it gives up on an instruction (the app is fine; the image's
 # translator is old): "Undefined instruction 0x..", then SIGILL in libndk_translation.so. Worth its own line.
 say "translator lines: $(grep -c -E 'ndk_translation|Undefined instruction' "$out/logcat.txt")"
+# Which renderer the app asked for, and which one the GS actually opened (a Vulkan device that cannot be made falls back to GLES).
+say "renderer: app says '$(grep -h -o 'renderer from the app: [A-Za-z ]*' "$out/logcat.txt" | tail -n 1)', GS opened '$(grep -h -o 'the GS draws with [A-Za-z]*' "$out/logcat.txt" | tail -n 1)'"
 say "the app's runtime lines: $(grep -c -E '\[(gs|boot|window|run|ee|vu|fps)\]' "$out/logcat.txt")"
 # the first of them, by name: when the game starts, these say which renderer and which boot file; when it does not,
 # they are the last thing the app said before it went quiet.

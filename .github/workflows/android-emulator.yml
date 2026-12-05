@@ -29,6 +29,10 @@ on:
         description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
         required: false
         default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
+      renderer:
+        description: 'GS renderer the app should use: vulkan (the default) or opengl (OpenGL ES, "Safe Compatibility")'
+        required: false
+        default: 'vulkan'
 
 permissions:
   contents: read
@@ -81,7 +85,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=300 bash android/ci/emulator-check.sh
+            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=300 RENDERER="${{ inputs.renderer || 'vulkan' }}" bash android/ci/emulator-check.sh
 
       - name: Keep the logcat
         if: always()
