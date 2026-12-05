@@ -1208,7 +1208,8 @@ void thread_tune(Who who) {
             for (unsigned long long b = bits; !(b & 1ull); b >>= 1) ++core;
             if (core < CPU_SETSIZE) CPU_SET(core, &set);
         }
-        pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+        if (sched_setaffinity(0, sizeof set, &set) != 0 && !os::env("PS2_CORES").empty())
+            std::fprintf(stderr, "[tune] the affinity mask %s could not be applied\n", mask.c_str());
         return;
     }
     if (os::env("PS2_BIG_ONLY") == "0") return;
