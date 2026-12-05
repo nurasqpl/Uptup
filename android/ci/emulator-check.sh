@@ -17,6 +17,18 @@ report="$out/report.txt"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 : > "$report"
 say() { echo "$*" | tee -a "$report"; }
+status=1
+
+# the report as annotations: GitHub keeps only some of them, so the most important lines are first. On every exit (also when
+# the install or the start fails), so the reason is in the run's annotations.
+escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+finish() {
+  head -c 27000 "$report" > "$out/report.cut"
+  split -C 2800 "$out/report.cut" "$out/part."
+  for part in "$out"/part.*; do echo "::notice title=emulator report::$(escape < "$part")"; done
+  cat "$report" >> "$summary"
+}
+trap finish EXIT
 
 apk=$(find "$apk_dir" -name '*.apk' | head -n 1)
 [ -n "$apk" ] || { say "no APK in $apk_dir"; exit 1; }
@@ -31,7 +43,11 @@ say "emulator: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r'), android
 
 install_out=$(adb install -r -t "$apk" 2>&1)
 say "install: $(echo "$install_out" | tail -n 1)"
-case "$install_out" in *Success*) ;; *) adb logcat -d -v time > "$out/logcat.txt"; exit 1 ;; esac
+case "$install_out" in *Success*) ;; *)
+  say "install output: $(echo "$install_out" | tr -d '\r' | head -c 600)"
+  adb logcat -d -v time > "$out/logcat.txt"
+  exit 1 ;;
+esac
 
 # What the APK's native library holds. The AOT translation of the game has register_generated_code (strong); the live
 # translation (runtime/src/ee_live) exports ps2_ee_live_init instead; the weak default of up_android.cpp is the one that
@@ -188,10 +204,4 @@ grep 'NDK_LOG' "$out/logcat.txt" | grep -i -E 'error|fail|vulkan|vk|device|surfa
 say "log, the last lines of any tag:"
 tail -n 12 "$out/logcat.txt" | cut -c1-180 >> "$report"
 
-# the report as annotations: GitHub keeps only some of them, so the most important lines are first
-escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
-head -c 27000 "$report" > "$out/report.cut"
-split -C 2800 "$out/report.cut" "$out/part."
-for part in "$out"/part.*; do echo "::notice title=emulator report::$(escape < "$part")"; done
-cat "$report" >> "$summary"
 exit $status
