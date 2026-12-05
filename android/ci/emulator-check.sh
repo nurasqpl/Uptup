@@ -131,7 +131,8 @@ say "renderer the app is asked for: ${RENDERER:-vulkan} (renderer_idx_v4=$render
 # The preference file, written for the app: godhand_settings.xml holds renderer_idx_v4 (0 Vulkan, 1 OpenGL ES, 2 Auto).
 # The file is written whole (the app's other settings then take their defaults, which makes the run repeatable) and given
 # back to the app's uid, or the app cannot read it.
-if [ -d "/data/data/$pkg" ]; then
+# The test is on the device, not on the runner: /data/data/<pkg> exists there, never here.
+if adb shell "[ -d /data/data/$pkg ]" 2>/dev/null; then
   adb shell am force-stop "$pkg" > /dev/null 2>&1
   cat > "$out/set-pref.sh" <<PREF
 set -e
