@@ -42,7 +42,7 @@ say "signed with: ${cert:-unknown (no apksigner, or the signature did not verify
 
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 2; done
-say "emulator: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r'), android $(adb shell getprop ro.build.version.release | tr -d '\r')"
+say "emulator: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r'), android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $(adb shell getprop ro.build.version.sdk | tr -d '\r'))"
 
 install_out=$(adb install -r -t "$apk" 2>&1)
 say "install: $(echo "$install_out" | tail -n 1)"
@@ -148,9 +148,13 @@ chown -R \$uid:\$uid \$dir
 echo "renderer_idx_v4=$renderer_idx, owner \$uid"
 PREF
   adb push "$out/set-pref.sh" /data/local/tmp/ > /dev/null 2>&1
-  pref_out=$(adb shell sh /data/local/tmp/set-pref.sh 2>&1 | tr -d '\r' | tail -n 1)
+  pref_out=$(adb shell sh /data/local/tmp/set-pref.sh 2>&1 | tr -d '\r' | tail -n 2)
   say "renderer preference: ${pref_out:-not written}"
+else
+  say "renderer preference: not written (/data/data/$pkg is missing: the app never started)"
 fi
+# What the app will actually read, as the app's uid would see it (empty when the file is not there).
+say "the app's preferences on the device: $(adb shell cat /data/data/$pkg/shared_prefs/godhand_settings.xml 2>/dev/null | tr -d '\r' | tr '\n' ' ' | cut -c1-160)"
 
 adb logcat -c
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
