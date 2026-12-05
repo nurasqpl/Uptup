@@ -170,6 +170,9 @@ class SettingsRepository(context: Context) {
         get() = getSafeInt("hud_layout_idx", 0).coerceIn(0, 1) // 0: 16:9 Widescreen (Default), 1: 4:3 Original
         set(value) = putInt("hud_layout_idx", value.coerceIn(0, 1))
 
+    // The rate the app aims at, as a label only: the picture's rate is the game's own (it runs at the PS2's 59.94 Hz, or
+    // below it when the phone's GPU cannot keep up), and the app cannot raise it. The setting used to look like a cap
+    // ("30 FPS" on weaker phones) while nothing applied it, which made the FPS overlay look broken.
     var fpsIdx: Int
         get() {
             if (!prefs.contains("fps_idx_v7")) {

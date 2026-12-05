@@ -350,6 +350,8 @@ class SettingsDialog(
     // ==========================================
     private fun buildGraphicsTab() {
         addSectionHeader("GPU RENDERING ENGINE")
+        addNote("Applied: Renderer (Vulkan / OpenGL ES, with a fallback), resolution scale is not wired yet and the " +
+            "picture keeps the game's own 640x320-times-scale size. Aspect ratio and HUD layout are not applied yet.")
 
         addSpinnerRow(
             if (isMidGame) "Graphics Renderer (Set in Main Menu)" else "Graphics Renderer",
@@ -400,9 +402,10 @@ class SettingsDialog(
             }
         }
 
+        // The game draws at the PS2's own rate; this names what the phone aims at, it does not cap or raise the game.
         addSpinnerRow(
-            "Target Frame Rate",
-            listOf("30 FPS (Authentic PS2)", "60 FPS (Smooth 60 Hz)"),
+            "Target Frame Rate (the game's own timing is kept)",
+            listOf("30 FPS (potato phones: the game may run slower)", "60 FPS (the PS2's rate)"),
             settings.fpsIdx
         ) { pos ->
             settings.fpsIdx = pos
@@ -553,6 +556,8 @@ class SettingsDialog(
     // ==========================================
     private fun buildSoundTab() {
         addSectionHeader("SEPARATED AUDIO CHANNELS & MASTER VOLUME")
+        addNote("Applied: Master volume. Background music, effects and voices cannot be told apart in the mixed " +
+            "sound the runtime produces, so those three sliders do not change anything yet.")
 
         addSliderRow(
             "Master Volume",
@@ -612,6 +617,8 @@ class SettingsDialog(
         }
 
         addSectionHeader("AUDIO LATENCY & SPU2 SCHEDULING")
+        addNote("Not applied yet: the sound goes out at the emulator's own pace (48 kHz, the device's low-latency " +
+            "stream). These two settings are remembered but change nothing.")
 
         addSpinnerRow(
             "Audio Scheduling",
@@ -1029,10 +1036,22 @@ class SettingsDialog(
         val tv = TextView(context).apply {
             text = title
             textSize = 10.5f
-            setTextColor(0xFFD4AF37.toInt())
+            setTextColor(0xFF7EC8F0.toInt())  // the port's sky blue (the old gold was God Hand's)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             letterSpacing = 0.12f
             setPadding(0, 12.dpToPx(), 0, 6.dpToPx())
+        }
+        contentContainer.addView(tv)
+    }
+
+    // A note under a section: which of its settings the port does not apply yet. The app used to show them as if they
+    // worked, and a phone user cannot tell a setting that does nothing from one that does.
+    private fun addNote(text: String) {
+        val tv = TextView(context).apply {
+            this.text = text
+            textSize = 9.5f
+            setTextColor(0xFFFFC46B.toInt())  // warm amber: readable, plainly not part of the game's own look
+            setPadding(0, 0, 0, 6.dpToPx())
         }
         contentContainer.addView(tv)
     }

@@ -415,18 +415,22 @@ class TouchControllerOverlay(context: Context) : View(context) {
         updatePaintsOpacity()
     }
 
+    // The controls' palette: the film's sky (Up is a balloon flight over a blue sky, with a white balloon house and a
+    // red-orange balloon), not the old God Hand gold. The names of the paints are kept so nothing else has to move: the
+    // "gold ring" is the sky-blue rim, the "inner bevel" the lighter sky inside it.
     private fun updatePaintsOpacity() {
         val alphaNorm = controlsOpacity.coerceIn(0.10f, 1.0f)
         val fillAlpha = (0x66 * alphaNorm).toInt().coerceIn(15, 255)
         val activeAlpha = (0xDD * alphaNorm).toInt().coerceIn(30, 255)
-        val goldAlpha = (0xCC * alphaNorm).toInt().coerceIn(30, 255)
+        val rimAlpha = (0xCC * alphaNorm).toInt().coerceIn(30, 255)
         val textAlpha = (0xEE * alphaNorm).toInt().coerceIn(40, 255)
 
-        coreDiskPaint.color = (fillAlpha shl 24) or 0x141014 // Dark Obsidian Core
-        activeGlowPaint.color = (activeAlpha shl 24) or 0x000000 // Deep Black Pressed Highlight
-        outerGoldRingPaint.color = (goldAlpha shl 24) or 0xD4AF37 // Metallic Burnished Gold
-        innerBevelRingPaint.color = (goldAlpha shl 24) or 0x92400E // Amber Bronze
+        coreDiskPaint.color = (fillAlpha shl 24) or 0x0B2A4A            // deep sky blue, translucent
+        activeGlowPaint.color = (activeAlpha shl 24) or 0xF2A83B        // sunset orange: a pressed button lights up
+        outerGoldRingPaint.color = (rimAlpha shl 24) or 0x7EC8F0       // light sky blue rim
+        innerBevelRingPaint.color = (rimAlpha shl 24) or 0x3C8FD6      // sky blue, a step darker
         textPaint.color = (textAlpha shl 24) or 0xFFFFFF
+        stickTextPaint.color = (textAlpha shl 24) or 0xE8F4FF          // the stick's letters: off-white
         texturePaint.alpha = (alphaNorm * 255).toInt().coerceIn(25, 255)
     }
 

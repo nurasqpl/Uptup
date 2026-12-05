@@ -100,6 +100,8 @@ bool *block_end(const Voice &v) {
 }
 std::uint16_t g_spdif_out = 0, g_spdif_mode = 0, g_spdif_media = 0;
 std::function<void(const std::int16_t *, std::size_t)> g_sink;
+// 44100 Hz in batches of 32 samples: 1378 batches a second, so the level line comes once a second.
+constexpr unsigned kLevelBatchesPerSecond = 1378;
 std::uint64_t g_next_tick = 0;
 bool g_reverb_off = false;  // PS2_SPU2_REVERB=0 leaves the reverb out (to compare with the sound from before it existed)
 bool g_tick_pending = false;
@@ -772,6 +774,25 @@ void tick() {
         peak_out = std::max({peak_out, std::abs(static_cast<std::int32_t>(out[n * 2])), std::abs(static_cast<std::int32_t>(out[n * 2 + 1]))});
     }
     note_batch(peak_pre, peak_out);
+    // What the chip produced, once a second on the phone: the peak of every batch is kept and reported as one line, so a
+    // silent game can be told apart from a game whose sound is lost on the way to the speaker. PS2_SPU2_LEVEL=0 turns it off.
+    static const bool report_level = [] {
+        const char *v = std::getenv("PS2_SPU2_LEVEL");
+        return !v || (v[0] != '0' && v[0] != 'o');
+    }();
+    static std::uint64_t level_batches = 0, level_until = 0, level_peak = 0, level_nonzero = 0;
+    if (report_level) {
+        ++level_batches;
+        if (peak_out > 0) ++level_nonzero;
+        level_peak = std::max<std::uint64_t>(level_peak, static_cast<std::uint64_t>(peak_out));
+        if (++level_until % kLevelBatchesPerSecond == 0) {
+            std::fprintf(stderr, "[spu2] %llu samples a second, %llu of them not silent, peak %llu (of 32767)%s\n",
+                         static_cast<unsigned long long>(level_batches * kBatch),
+                         static_cast<unsigned long long>(level_nonzero * kBatch), static_cast<unsigned long long>(level_peak),
+                         level_peak ? "" : " - the emulated sound chip itself is silent");
+            level_peak = level_nonzero = 0;
+        }
+    }
     write_rings(0, rings[0]);
     write_rings(1, rings[1]);
     if (count && ++ticks % 15000 == 0)

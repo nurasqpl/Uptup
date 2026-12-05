@@ -522,16 +522,60 @@ JNIEXPORT jstring JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getStateInfo
 
 // ---- Settings the library does not use yet ----
 
-JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIEnv *, jobject, jint) { stub("setFpsMode"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIEnv *, jobject, jint) {
+    // The game draws its frames itself (the PS2's own timing); the setting names the rate the app aims at, and a rate
+    // the game already keeps cannot be raised by the app. Say what the setting means instead of pretending to apply it.
+    stub("setFpsMode (the picture's rate is the game's own; the app does not cap it)");
+}
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint) { stub("setResolutionScale"); }
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
 
-// ---- HUD statistics (not measured yet: the app shows nothing) ----
+// ---- HUD statistics ----
+//
+// The FPS overlay used to sit on the app's placeholder values (60.0 FPS), because getPerformanceStats was a stub that
+// returned false. These are the real numbers: screenFps is the emulated PS2's frame rate over the last second (the
+// frames the game drew, the same number as the runtime's [fps] line), and the game speed is that rate against the
+// 59.94 Hz the console draws at, as a percentage.
+namespace {
+std::mutex g_stats_mutex;
+std::uint64_t g_stats_last_frames = 0;
+std::chrono::steady_clock::time_point g_stats_last_time = std::chrono::steady_clock::now();
+float g_stats_fps = 0.0f;
+float g_stats_worst_ms = 0.0f;
+}
 
-JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPerformanceStats(JNIEnv *, jobject, jfloatArray, jfloatArray) {
-    stub("getPerformanceStats");
-    return JNI_FALSE;
+JNIEXPORT jboolean JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPerformanceStats(JNIEnv *env, jobject, jfloatArray frame,
+                                                                                  jfloatArray history) {
+    if (!frame || env->GetArrayLength(frame) < 6) return JNI_FALSE;
+    float out[6] = {};
+    {
+        std::lock_guard<std::mutex> lock(g_stats_mutex);
+        const std::uint64_t frames = ps2::frame_count();
+        const auto now = std::chrono::steady_clock::now();
+        const double seconds = std::chrono::duration<double>(now - g_stats_last_time).count();
+        if (seconds >= 0.2) {
+            g_stats_fps = static_cast<float>(static_cast<double>(frames - g_stats_last_frames) / seconds);
+            // The worst frame of the window: the whole window at the measured rate is the honest reading when the app
+            // cannot time each frame separately (the emulation and the presentation run on different threads).
+            g_stats_worst_ms = g_stats_fps > 0.0f ? 1000.0f / g_stats_fps : 0.0f;
+            g_stats_last_frames = frames;
+            g_stats_last_time = now;
+        }
+        out[0] = g_stats_fps;                       // screen FPS: the frames the game drew
+        out[1] = g_stats_fps > 0.0f ? 1000.0f / g_stats_fps : 0.0f;  // average frame time
+        out[2] = g_stats_worst_ms;                  // worst frame time in the window
+        out[3] = g_stats_fps;                       // game FPS (the emulated frame rate, no separate measurement)
+        out[4] = std::min(100.0f, g_stats_fps / 59.94f * 100.0f);    // speed against the PS2's 59.94 Hz
+        out[5] = static_cast<float>(frames);        // frames drawn since the game started (the overlay's "Presents")
+    }
+    env->SetFloatArrayRegion(frame, 0, 6, out);
+    if (history && env->GetArrayLength(history) > 0) {
+        // The detailed overlay's graph: one point, the current rate (a real per-frame history is not kept).
+        const jfloat one = out[0];
+        env->SetFloatArrayRegion(history, 0, 1, &one);
+    }
+    return JNI_TRUE;
 }
 
 JNIEXPORT jintArray JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getPerformanceThreadIds(JNIEnv *env, jobject) {
