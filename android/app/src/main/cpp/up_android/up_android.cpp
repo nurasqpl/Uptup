@@ -457,6 +457,12 @@ void start_runtime_locked() {
 
     ps2::init_graphics();
     ps2::start_render_thread();
+    // Once per picture the game draws, on the emulation thread: the gaps between them are how fast the game runs, and
+    // that is how much the sound pipe stretches the sound (host/stretch.cpp). Without it the tempo stays 1.0, the game
+    // makes 25 000 frames a second while the card asks for 48 000, and the rest is silence.
+    ps2::g_options.on_vblank = [] {
+        if (g.pipe) g.pipe->frame(audio_seconds());
+    };
     if (ps2::os::env("PS2_NO_VU_THREAD").empty()) {
         ps2::start_vu_thread();
         std::thread(ps2::run_vu_thread).detach();
