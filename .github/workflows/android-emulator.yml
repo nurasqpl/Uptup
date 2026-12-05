@@ -18,9 +18,13 @@ on:
         required: false
         default: ''
       api_level:
-        description: 'Android version of the emulator (26 = Android 8.0, the oldest the app runs on; 30 = Android 11)'
+        # 35, not 30: the API 30 image's ARM translator (ndk_translation 0.2.2) aborts on baseline ARMv8.0
+        # instructions that every arm64 phone has (fcvtzu/fcvtzs, "Undefined instruction 0x7ee1b800" ->
+        # SIGILL in DecodeSimdScalarTwoRegMisc), so an arm64 app cannot boot there. The 35 image translates them.
+        # (26 = Android 8.0 is the oldest the app installs on; 30 = Android 11; 35 = Android 15.)
+        description: 'Android version of the emulator (26, 30 or 35; 35 is needed for the arm64 translation)'
         required: false
-        default: '30'
+        default: '35'
       drive_url:
         description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
         required: false
@@ -68,7 +72,7 @@ jobs:
       - name: Start the emulator and check the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api_level || 30 }}
+          api-level: ${{ inputs.api_level || 35 }}
           target: google_apis
           arch: x86_64
           cores: 2

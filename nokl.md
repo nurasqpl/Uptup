@@ -262,3 +262,27 @@ SwiftShader, у него есть GLES 3.2 через SwiftShader тоже — �
 **Ограничение песочницы:** NDK и aarch64-тулчейна нет, `cmake` нет; полная компиляция — только в CI. Локально
 проверены `g++ -fsyntax-only`: `runtime/src/gs/gs.cpp`, `runtime/src/gs/pcsx2.cpp`, линза `ImGuiManager` +
 `GSOptions` против настоящих заголовков.
+
+## 13. 2026-12-05 (продолжение): API 30 эмулятор — не наш баг; переводчик ARM
+
+**Прогон 47517040119 (APK из `1ae3126`, API 30, SwiftShader): `SIGSEGV 0x4` в потоке `ps2 gpu` БОЛЬШЕ НЕТ.**
+- 11:59:42.5 `[gs] renderer from the app: Vulkan`, 11:59:42.572 `AcquireRenderWindow(recreate=1): window`,
+  11:59:42.856 swapchain 640x320 FIFO Android, 16 с компиляции шейдеров/пайплайнов,
+  11:59:58.011 `Writing 32 bytes to .../gs-cache/vulkan_pipelines.bin` — `GSDevice::Create()` **дошёл до конца**
+  (включая преварм пайплайнов), т.е. и `GSOptions`, и весь Vulkan-путь живы.
+- Затем 11:59:58.031 `Fatal signal 4 (SIGILL)`, tid = **главный поток** (`ecomp.upandroid`), а не `ps2 gpu`.
+  Бэктрейс целиком в `/system/lib64/libndk_translation.so`:
+  `Decoder<...Interpreter>::DecodeSimdScalarTwoRegMisc+642` → `DecodeDataProcessingSimdAndFp` → `Decode` →
+  `InterpretInsn`. То есть **эмулятор не смог перевести ARM-инструкцию**, а не наш код упал.
+
+**Это известное ограничение образа API 30.** `ndk_translation` 0.2.2 в нём не знает часть базовых ARMv8.0
+инструкций: на `fcvtzu`/`fcvtzs` пишет `ndk_translation: Undefined instruction 0x7ee1b800` и падает тем же
+`SIGILL` в `DecodeSimdScalarTwoRegMisc` (см. `Kataglyphis/ANTfrastructure` `docs/failure-modes.md`,
+«An arm64 app dies in ndk_translation on an API 30 emulator»; там же: «Fix. An API 35 system image, whose
+translator runs the same APK»). Наш `.so` собран тем же clang/NDK, и в нём те же преобразования
+float→unsigned (`(unsigned)` в stb_truetype, `(u32)` в imgui/kernels).
+- Вывод: на реальном arm64-телефоне этого пути нет вообще (там код исполняется как есть). Для CI — образ API 35.
+- Сделано: `android-emulator.yml` по умолчанию `api_level=35` (с пояснением), `emulator-check.sh` отдельно
+  считает строки переводчика (`ndk_translation|Undefined instruction`) и включает их в отчёт.
+- В `host_glue.cpp` добавлены логи шагов `ImGuiManager::Initialize` (`imgui: ...`) — чтобы следующий прогон
+  показал, докуда дошёл кадр (это и есть первая точка после `create`).

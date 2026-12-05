@@ -195,9 +195,11 @@ for i in range(0, w * h, step):
         colors.add((r >> 3, g >> 3, b >> 3))
 print(f"screen {w}x{h}: {100 * black // total}% black pixels, {len(colors)} colours (sampled)")
 PY
-say "log lines in logcat: $(grep -c . "$out/logcat.txt")"
+# The arm64 -> x86_64 translator of the emulator, when it gives up on an instruction (the app is fine; the image's
+# translator is old): "Undefined instruction 0x..", then SIGILL in libndk_translation.so. Worth its own line.
+say "translator lines: $(grep -c -E 'ndk_translation|Undefined instruction' "$out/logcat.txt")"
 say "log (app's process $pid, and the native tags):"
-grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
+grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|ndk_translation|Undefined instruction|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
 # The GS's own messages (PCSX2 Console on Android goes to the NDK_LOG tag, not to a host callback): the lines from the first
 # window request on, and the error/Vulkan ones from the whole log.
 say "GS messages (NDK_LOG) from the first window request on:"

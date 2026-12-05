@@ -205,6 +205,9 @@ void BeginFrameLocked()
 bool Initialize()
 {
 	std::lock_guard<std::mutex> lock(g_imgui_mutex);
+	// The steps are logged: this runs right after the device is created, and if the font atlas or the first frame
+	// dies, the last line names the step (there is no debugger on the phone).
+	GLUE_LOG("imgui: Initialize (context %s)", ImGui::GetCurrentContext() ? "exists" : "is created");
 	if (!ImGui::GetCurrentContext())
 	{
 		ImGui::CreateContext();
@@ -214,13 +217,19 @@ bool Initialize()
 		io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
 		io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
 		io.DisplaySize = ImVec2(640.0f, 480.0f);
+		GLUE_LOG("imgui: context created, adding the built-in font");
 		g_standard_font = io.Fonts->AddFontDefault();
+		GLUE_LOG("imgui: font added");
 	}
 
 	// A frame is open once Initialize() returns: the GS calls NewFrame() after every present, and the first present
 	// comes before any. PCSX2's ImGuiManager::Initialize ends with a NewFrame() for the same reason.
 	if (!ImGui::GetCurrentContext()->WithinFrameScope)
+	{
+		GLUE_LOG("imgui: opening the first frame");
 		BeginFrameLocked();
+		GLUE_LOG("imgui: first frame open");
+	}
 	return true;
 }
 
