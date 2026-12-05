@@ -59,6 +59,9 @@ namespace {
 constexpr const char *kTag = "up_android";
 constexpr std::uint32_t kAudioRate = 48000;
 constexpr std::int64_t kAudioWriteTimeoutNs = 50'000'000;
+// 8 000 frames of 48 kHz sound is 167 ms: enough that a slow frame never leaves the card with nothing, short enough
+// that the delay to the speaker stays small.
+constexpr std::size_t kAudioRingFrames = 8000;
 constexpr std::size_t kGameStackBytes = std::size_t{64} << 20;
 
 // To logcat (tag up_android).
@@ -114,11 +117,25 @@ struct State {
     ANativeWindow *window = nullptr;
     bool started = false;  // the game thread and the threads of the runtime are running
 
+    // The sound: the emulation only ever drops frames into a ring and returns; one writer thread drains the ring into
+    // AAudio. Writing straight to AAudio from the emulation thread made it wait up to 50 ms per block whenever the phone
+    // ran slower than real time - exactly when the sound matters most - and each wait pushed the emulation further
+    // behind, so the card starved and played nothing.
     std::mutex audio_mutex;
     AAudioStream *audio = nullptr;
-    std::vector<std::int16_t> scaled;
     std::atomic<bool> muted{false};
     std::atomic<float> volume{1.0f};
+    std::vector<std::int16_t> ring;    // interleaved stereo, kAudioRingFrames frames
+    std::size_t ring_read = 0;         // frames, free-running (taken % capacity)
+    std::size_t ring_write = 0;
+    std::vector<std::int16_t> card_block;   // the writer's scratch, in the card's rate
+    double rate_pos = 0.0;                  // the writer's position between the runtime's 48 kHz and the card's rate
+    std::atomic<std::size_t> frames_made{0};     // written into the ring by the emulation
+    std::atomic<std::size_t> frames_played{0};   // accepted by the card
+    std::atomic<std::size_t> frames_dropped{0};  // lost because the ring was full
+    std::atomic<int> card_rate{0};               // what the card gave (0 until open)
+    std::atomic<bool> audio_stop{false};
+    std::thread audio_thread;
 
     std::atomic<bool> spike_logging{false};
 };
@@ -257,24 +274,93 @@ bool open_disc(int fd) {
 }
 
 // Volume and mute only: the channel volumes (bgm, sfx, voice) cannot be told apart in the sound the runtime mixes.
+// Runs on the emulation thread: it copies into the ring and returns, and never waits for the card.
 void audio_sink(const std::int16_t *samples, std::size_t frames) {
-    std::lock_guard<std::mutex> lock(g.audio_mutex);
     if (!g.audio) return;  // no output: the samples are dropped, the emulation keeps its pace
     const float gain = g.muted.load() ? 0.0f : g.volume.load();
-    const std::int16_t *data = samples;
-    if (gain != 1.0f) {
-        g.scaled.resize(frames * 2);
-        for (std::size_t i = 0; i < frames * 2; ++i) {
-            const float v = std::clamp(samples[i] * gain, -32768.0f, 32767.0f);
-            g.scaled[i] = static_cast<std::int16_t>(v);
-        }
-        data = g.scaled.data();
+    std::lock_guard<std::mutex> lock(g.audio_mutex);
+    if (!g.audio) return;
+    const std::size_t capacity = g.ring.size() / 2;
+    if (capacity == 0) return;
+    // The writer owns ring_read, this owns ring_write, so the count needs no wrap-around handling.
+    std::size_t used = g.ring_write - g.ring_read;
+    std::size_t room = capacity - std::min(used, capacity);
+    if (room < frames) {
+        // The card is behind (a long frame): drop the oldest sound instead of letting the delay grow without bound.
+        const std::size_t drop = std::min(frames - room, used);
+        g.ring_read += drop;
+        g.frames_dropped.fetch_add(drop, std::memory_order_relaxed);
+        room += drop;
     }
-    std::size_t done = 0;
-    while (done < frames) {
-        const aaudio_result_t n = AAudioStream_write(g.audio, data + done * 2, static_cast<int32_t>(frames - done), kAudioWriteTimeoutNs);
-        if (n <= 0) break;  // nothing written within 50 ms: the rest of this block is dropped
-        done += static_cast<std::size_t>(n);
+    const std::size_t take = std::min(frames, room);
+    for (std::size_t i = 0; i < take; ++i) {
+        const std::size_t at = (g.ring_write + i) % capacity;
+        for (int c = 0; c < 2; ++c) {
+            const std::int16_t v = samples[i * 2 + c];
+            g.ring[at * 2 + c] = gain == 1.0f ? v : static_cast<std::int16_t>(std::clamp(v * gain, -32768.0f, 32767.0f));
+        }
+    }
+    g.ring_write += take;
+    g.frames_made.fetch_add(take, std::memory_order_relaxed);
+}
+
+// The only thread that writes to the card. When the card runs at the runtime's 48 kHz the ring is copied as it is;
+// otherwise the writer steps through the frames at the ratio of the rates, so pitch and speed stay right.
+void audio_writer() {
+    std::vector<std::int16_t> block;
+    for (;;) {
+        if (g.audio_stop.load()) break;
+        std::size_t available = 0, capacity = 0;
+        AAudioStream *stream = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(g.audio_mutex);
+            capacity = g.ring.size() / 2;
+            available = capacity ? std::min<std::size_t>(g.ring_write - g.ring_read, capacity) : 0;
+            stream = g.audio;
+        }
+        if (!stream || capacity == 0 || available == 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            continue;
+        }
+        const std::size_t take = std::min<std::size_t>(available, 2048);
+        const int card = g.card_rate.load();
+        std::size_t out_frames = take;
+        const bool resample = card > 0 && card != static_cast<int>(kAudioRate);
+        if (resample) out_frames = static_cast<std::size_t>(take / (static_cast<double>(kAudioRate) / card)) + 2;
+
+        block.assign(out_frames * 2, 0);
+        {
+            std::lock_guard<std::mutex> lock(g.audio_mutex);
+            for (std::size_t i = 0; i < take; ++i) {
+                const std::size_t at = (g.ring_read + i) % capacity;
+                block[i * 2] = g.ring[at * 2];
+                block[i * 2 + 1] = g.ring[at * 2 + 1];
+            }
+            g.ring_read += take;
+            if (resample) {
+                // Nearest sample: the two rates are close (44.1 against 48) and this runs on small blocks.
+                const double step = static_cast<double>(kAudioRate) / static_cast<double>(card);
+                std::size_t written = 0;
+                while (g.rate_pos < static_cast<double>(take) && written < out_frames) {
+                    const std::size_t i = static_cast<std::size_t>(g.rate_pos);
+                    block[written * 2] = block[i * 2];
+                    block[written * 2 + 1] = block[i * 2 + 1];
+                    ++written;
+                    g.rate_pos += step;
+                }
+                g.rate_pos -= static_cast<double>(take);
+                if (g.rate_pos < 0.0) g.rate_pos = 0.0;
+                out_frames = written;
+            }
+        }
+        std::size_t done = 0;
+        while (done < out_frames) {
+            const aaudio_result_t n = AAudioStream_write(stream, block.data() + done * 2,
+                                                         static_cast<int32_t>(out_frames - done), kAudioWriteTimeoutNs);
+            if (n <= 0) break;  // the card is not taking anything (a device change, or a stream that stopped)
+            done += static_cast<std::size_t>(n);
+        }
+        g.frames_played.fetch_add(done, std::memory_order_relaxed);
     }
 }
 
@@ -290,6 +376,10 @@ void start_audio() {
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
     AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    // A small block keeps the delay short; the buffer is big because this port runs slower than the PS2 did and a long
+    // frame must not leave the card with nothing to play (starvation is heard as a click, or as nothing at all).
+    AAudioStreamBuilder_setFramesPerDataCallback(builder, 1024);
+    AAudioStreamBuilder_setBufferCapacityInFrames(builder, 8192);
     AAudioStream *stream = nullptr;
     const aaudio_result_t opened = AAudioStreamBuilder_openStream(builder, &stream);
     AAudioStreamBuilder_delete(builder);
@@ -297,9 +387,43 @@ void start_audio() {
         logf("[audio] cannot open the output stream (%d): no sound", static_cast<int>(opened));
         return;
     }
-    AAudioStream_requestStart(stream);
-    std::lock_guard<std::mutex> lock(g.audio_mutex);
-    g.audio = stream;
+    // The card decides the rate, not the request: a phone that cannot give 48 kHz hands back 44.1, and a stream fed at
+    // the wrong rate plays the game at the wrong speed. The writer sees card_rate and resamples.
+    const int card = static_cast<int>(AAudioStream_getSampleRate(stream));
+    const aaudio_result_t started = AAudioStream_requestStart(stream);
+    if (started != AAUDIO_OK) {
+        logf("[audio] the output stream opened but did not start (%d): no sound", static_cast<int>(started));
+        AAudioStream_close(stream);
+        return;
+    }
+    logf("[audio] the card gives %d Hz, %d channels, a buffer of %d frames%s", card,
+         static_cast<int>(AAudioStream_getChannelCount(stream)),
+         static_cast<int>(AAudioStream_getBufferSizeInFrames(stream)),
+         card == static_cast<int>(kAudioRate) ? "" : " (the runtime mixes at 48000, so the writer resamples)");
+    {
+        std::lock_guard<std::mutex> lock(g.audio_mutex);
+        g.audio = stream;
+        g.ring.assign(kAudioRingFrames * 2, 0);
+        g.ring_read = g.ring_write = 0;
+        g.rate_pos = 0.0;
+        g.card_rate.store(card);
+        g.audio_stop.store(false);
+    }
+    g.audio_thread = std::thread(audio_writer);
+    // Once a second: frames the emulation made, frames the card took, frames dropped. Silence then has a reason in the
+    // log - nothing was made (the chip is silent), a lot was dropped (the phone cannot keep up), or nothing was played
+    // (the card never took the sound).
+    std::thread([] {
+        std::size_t made = 0, played = 0, dropped = 0;
+        while (!g.audio_stop.load()) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const std::size_t m = g.frames_made.load(), p = g.frames_played.load(), d = g.frames_dropped.load();
+            logf("[audio] sound in this second: %zu frames made, %zu played, %zu dropped", m - made, p - played, d - dropped);
+            made = m;
+            played = p;
+            dropped = d;
+        }
+    }).detach();
 }
 
 // Pictures go to the window; the runtime decides what a picture is (the GS draws it, the presentation waits for the emulation).

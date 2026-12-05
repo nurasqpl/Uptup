@@ -786,12 +786,14 @@ void tick() {
         if (peak_out > 0) ++level_nonzero;
         level_peak = std::max<std::uint64_t>(level_peak, static_cast<std::uint64_t>(peak_out));
         if (++level_until % kLevelBatchesPerSecond == 0) {
-            std::fprintf(stderr, "[spu2] %llu samples a second, %llu of them not silent, peak %llu (of 32767), output %s%s\n",
+            // The window, not the whole run: level_batches is reset with the other counters (it was the run's total
+            // once, which made the line claim millions of samples a second).
+            std::fprintf(stderr, "[spu2] %llu samples in this window, %llu of them not silent, peak %llu (of 32767), output %s%s\n",
                          static_cast<unsigned long long>(level_batches * kBatch),
                          static_cast<unsigned long long>(level_nonzero * kBatch), static_cast<unsigned long long>(level_peak),
                          g_sink ? "open" : "NOT open",
                          level_peak ? "" : " - the emulated sound chip itself is silent");
-            level_peak = level_nonzero = 0;
+            level_peak = level_nonzero = level_batches = 0;
         }
     }
     write_rings(0, rings[0]);
