@@ -115,6 +115,19 @@ bool open(const OpenParams& params)
 		{
 			g_renderer = renderer;
 			g_open = true;
+			if (renderer != first)
+			{
+				// Not silent: a "Safe Compatibility" phone whose GLES cannot make a context runs on Vulkan, and the log
+				// has to say so, or the setting looks ignored.
+#if defined(__ANDROID__)
+				__android_log_print(ANDROID_LOG_WARN, "pcsx2gs",
+					"the %s renderer could not be created: the GS runs on %s instead (the GS's own lines above say why)",
+					first == GSRendererType::OGL ? "OpenGL ES" : "Vulkan", renderer == GSRendererType::OGL ? "OpenGL ES" : "Vulkan");
+#else
+				std::fprintf(stderr, "pcsx2gs: the %s renderer could not be created: the GS runs on %s instead\n",
+					first == GSRendererType::OGL ? "OpenGL ES" : "Vulkan", renderer == GSRendererType::OGL ? "OpenGL ES" : "Vulkan");
+#endif
+			}
 			return true;
 		}
 		// A failed open leaves a device and a window behind (GSopen calls Host::ReleaseRenderWindow on failure, so the
