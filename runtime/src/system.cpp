@@ -35,6 +35,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <sched.h>
+#include <sys/resource.h>
 #endif
 #include <atomic>
 #include <cctype>
@@ -1131,59 +1132,122 @@ std::string tune_item(const char *name, int index) {
 }
 
 #ifndef _WIN32
-// The cores a phone runs fast. Android reports the capacity of each core in kHz; a big.LITTLE phone has two or three
-// slow ones and a few fast ones, and the scheduler is happy to put a compute thread on a slow one and keep it there.
-// Reading the capacities costs one directory scan, done once per process.
+// Which cores a phone runs fast, and where its three heavy threads should live.
 //
-// The emulation is one long-running thread: it must stay on a fast core, or its whole speed is the speed of a little
-// core (on the phone this port was reported from, 9 fps against the emulator's 30).
+// This follows the Android port of the same game (owaissseeee/godhand-android-port, src/godhand/thread_affinity.cpp),
+// which is where this app came from: it reads the core *type* from /proc/cpuinfo (CPU implementer and CPU part) rather
+// than the clock, because many Android kernels report one maximum frequency for every core - and a rule based on
+// frequency then says "all cores are big", which is exactly how an earlier attempt here pinned the emulation to cpu0.
+// Where that port has decided, this follows it:
+//
+//  * four or fewer cores: one core each, in speed order;
+//  * three big cores (1 prime + 2 big, Snapdragon 855/865): the emulation, the vector units and the picture all may use
+//    ALL of them, so the scheduler can move a thread off a core that is throttling - not one fixed core each;
+//  * two big cores: the emulation alone on the faster one, the vector units and the picture share the second;
+//  * no recognised difference between the cores: no pinning at all (the scheduler knows better than a guess).
 struct FastCore {
     int id = 0;
-    int khz = 0;
+    long khz = 0;
+    int tier = 0;  // 3 = prime (Cortex-X, Mongoose), 2 = big (Cortex-A7x, Kryo Gold), 1 = little (Cortex-A5x, Kryo Silver)
 };
 
-struct FastCores {
-    std::vector<FastCore> cores;  // the fastest group, empty when the phone does not say
-    int max_khz = 0;
+// CPU part numbers of the cores Android phones use (ARM implementer 0x41, Qualcomm 0x51, Samsung 0x53).
+int core_tier(int implementer, int part) {
+    if (implementer == 0x41 || implementer == 0) {  // ARM
+        switch (part) {
+        case 0xd4c: case 0xd43: case 0xd4e: case 0xd4f: case 0xd82: case 0xd85: case 0xd40: return 3;  // Cortex-X, Neoverse V
+        case 0xd07: case 0xd08: case 0xd09: case 0xd0a: case 0xd0b: case 0xd0d: case 0xd41:
+        case 0xd42: case 0xd44: case 0xd48: case 0xd4d: case 0xd81: case 0xd87: case 0xd49: return 2;  // Cortex-A7x, Neoverse N
+        case 0xd03: case 0xd04: case 0xd05: case 0xd46: case 0xd47: case 0xd80: return 1;              // Cortex-A5x
+        default: break;
+        }
+    } else if (implementer == 0x51) {  // Qualcomm Kryo
+        if (part == 0x801 || part == 0x803 || part == 0x805) return 1;  // Kryo Silver
+        return 2;                                                        // Kryo Gold / Prime
+    } else if (implementer == 0x53) {  // Samsung Mongoose
+        return 3;
+    }
+    return 0;
+}
+
+struct Cores {
+    std::vector<FastCore> all;    // in speed order, fastest first
+    std::vector<int> big;         // tier >= 2, or fast enough against the slowest
+    std::vector<int> little;
 };
 
-const FastCores &fast_cores() {
-    static const FastCores found = [] {
-        FastCores f;
+const Cores &cores() {
+    static const Cores found = [] {
+        Cores c;
         std::error_code ec;
         int count = 0;
         while (std::filesystem::exists("/sys/devices/system/cpu/cpu" + std::to_string(count), ec)) ++count;
-        std::vector<FastCore> all;
-        for (int i = 0; i < count; ++i) {
-            const std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(i);
-            std::ifstream in(base + "/cpufreq/cpuinfo_max_freq");
-            long long khz = 0;
-            if (!(in >> khz) || khz <= 0) {
-                // A few kernels only list the current ceiling of a core; it is as good a measure of its size.
-                std::ifstream alt(base + "/cpufreq/scaling_max_freq");
-                if (!(alt >> khz) || khz <= 0) continue;
+        if (count == 0) return c;
+        // CPU implementer / CPU part per processor, from /proc/cpuinfo
+        std::vector<std::pair<int, int>> types(static_cast<std::size_t>(count), {0, 0});
+        if (std::ifstream in("/proc/cpuinfo"); in) {
+            std::string line;
+            int current = -1, implementer = 0, part = 0;
+            auto commit = [&] {
+                if (current >= 0 && current < count) types[static_cast<std::size_t>(current)] = {implementer, part};
+                implementer = part = 0;
+            };
+            while (std::getline(in, line)) {
+                const auto colon = line.find(':');
+                if (colon == std::string::npos) continue;
+                std::string key = line.substr(0, colon), value = line.substr(colon + 1);
+                key.erase(key.find_last_not_of(" \t") + 1);
+                value.erase(0, value.find_first_not_of(" \t"));
+                try {
+                    if (key == "processor") { commit(); current = std::stoi(value); }
+                    else if (key == "CPU implementer") implementer = std::stoi(value, nullptr, 0);
+                    else if (key == "CPU part") part = std::stoi(value, nullptr, 0);
+                } catch (...) {}
             }
-            f.max_khz = std::max(f.max_khz, static_cast<int>(khz));
-            all.push_back(FastCore{i, static_cast<int>(khz)});
+            commit();
         }
-        if (all.empty()) return f;
-        // A group only exists when the phone really has cores of different speed. If every core reports the same
-        // ceiling (many Android kernels report the cluster maximum for every core, and emulators report one number for
-        // all), the readings say nothing about which core is big: pinning by them is a guess, and a wrong guess is a
-        // little core for the emulation (5 fps where the scheduler alone gave 9). So: no difference, no pinning.
-        int min_khz = all.front().khz;
-        f.max_khz = 0;
-        for (const FastCore &core : all) {
-            min_khz = std::min(min_khz, core.khz);
-            f.max_khz = std::max(f.max_khz, core.khz);
+        for (int i = 0; i < count; ++i) {
+            FastCore core;
+            core.id = i;
+            core.tier = core_tier(types[static_cast<std::size_t>(i)].first, types[static_cast<std::size_t>(i)].second);
+            // The clock, when the kernel tells it: only ever a second opinion next to the core type.
+            for (const char *path : {"/cpufreq/cpuinfo_max_freq", "/cpufreq/scaling_max_freq", "/cpufreq/cpuinfo_cur_freq"}) {
+                std::ifstream f("/sys/devices/system/cpu/cpu" + std::to_string(i) + path);
+                long khz = 0;
+                if (f >> khz && khz > 0) { core.khz = khz; break; }
+            }
+            c.all.push_back(core);
         }
-        if (f.max_khz - min_khz < f.max_khz / 10) return f;  // under 10% apart: one group, nothing to choose between
-        const int slowest_big = static_cast<int>(f.max_khz * 0.85);
-        for (const FastCore &core : all)
-            if (core.khz >= slowest_big) f.cores.push_back(core);
-        return f;
+        std::stable_sort(c.all.begin(), c.all.end(), [](const FastCore &a, const FastCore &b) {
+            // A known core type outranks a clock; a prime core is faster than a big one whatever the frequencies say.
+            if (a.tier != b.tier) return a.tier > b.tier;
+            return a.khz > b.khz;
+        });
+        const long top = c.all.front().khz, bottom = c.all.back().khz;
+        const bool uniform = c.all.front().tier == c.all.back().tier && top - bottom < 100000;
+        if (uniform) {
+            // One speed for every core and one core type: nothing here can tell which core is fast, and a wrong guess is
+            // slow (an earlier attempt pinned the emulation to cpu0 on such a phone). Cores stay empty: no pinning, the
+            // scheduler decides with what only it knows (temperature, current load).
+            c.all.clear();
+            return c;
+        }
+        const long threshold = bottom + (top - bottom) * 35 / 100;
+        for (const FastCore &core : c.all)
+            (core.tier >= 2 || core.khz >= threshold ? c.big : c.little).push_back(core.id);
+        if (c.big.size() < 2 && c.all.size() >= 4) {
+            c.big = {c.all[0].id, c.all[1].id};
+            c.little.clear();
+            for (std::size_t i = 2; i < c.all.size(); ++i) c.little.push_back(c.all[i].id);
+        }
+        if (c.little.empty() && c.all.size() > c.big.size()) c.little.push_back(c.all.back().id);
+        return c;
     }();
     return found;
+}
+
+void pin(cpu_set_t &set, const std::vector<int> &ids) {
+    for (int id : ids) CPU_SET(id, &set);
 }
 #endif
 
@@ -1222,29 +1286,46 @@ void thread_tune(Who who) {
         return;
     }
     if (os::env("PS2_BIG_ONLY") == "0") return;
-    const FastCores &fast = fast_cores();
-    // One core per heavy thread, or nothing: with two fast cores the emulation, the vector units and the picture would
-    // share them, and the three of them need three cores to run side by side. Pinning them all to the same pair made
-    // the game slower than leaving the scheduler free (measured on a phone: 5 fps against 9).
-    if (fast.cores.size() < 3) {
+    const Cores &c = cores();
+    if (c.big.empty() || c.all.size() < 4 && c.big.size() < 3) {
         if (who == Who::Emulation && !os::env("PS2_CORES").empty())
-            std::fprintf(stderr, "[tune] the phone has %zu fast core(s): the scheduler places the threads (no pinning)\n",
-                         fast.cores.size());
+            std::fprintf(stderr, "[tune] the phone's cores cannot be told apart (%zu big): the scheduler places the threads\n",
+                         c.big.size());
         return;
     }
-    // The emulation gets its own fast core; the vector units and the picture take the next ones, so that the three heavy
-    // threads do not queue behind each other on one core.
     cpu_set_t set;
     CPU_ZERO(&set);
-    CPU_SET(fast.cores[static_cast<std::size_t>(who) % fast.cores.size()].id, &set);
-    // sched_setaffinity(0, ...) sets the calling thread on every Linux (bionic does not declare pthread_setaffinity_np).
+    int chosen = 0;
+    if (c.big.size() >= 3) {
+        // Three or more big cores: all three heavy threads may use all of them. The scheduler then moves a thread off a
+        // core that throttles, instead of leaving it stuck on one (the port this follows: "allow heavy threads to use ALL
+        // Big/Prime cores ... enables EAS to migrate threads ... without single-core thermal throttling traps").
+        pin(set, c.big);
+        chosen = static_cast<int>(c.big.size());
+    } else {
+        // Two big cores: the emulation alone on the faster one, the vector units and the picture on the second. The
+        // emulation is the longest-running thread of the three and the one the frame rate follows.
+        if (who == Who::Emulation) {
+            CPU_SET(c.big[0], &set);
+            chosen = 1;
+        } else {
+            CPU_SET(c.big[1], &set);
+            chosen = 1;
+        }
+    }
     const int applied = sched_setaffinity(0, sizeof set, &set);
-    if (who == Who::Emulation && (!os::env("PS2_CORES").empty() || applied != 0)) {
-        // PS2_CORES=1: which fast cores the phone has and which one the emulation was given (the Windows build's switch).
-        std::string cores;
-        for (const FastCore &core : fast.cores) cores += " " + std::to_string(core.id) + "(" + std::to_string(core.khz) + " kHz)";
-        std::fprintf(stderr, "[tune] %s; the fast cores are%s\n",
-                     applied == 0 ? "the emulation is pinned to a fast core" : "the cores could not be pinned", cores.c_str());
+    if (who == Who::Emulation) {
+        // Below the default: the emulation should not lose its core to the app's own UI. Android refuses a negative nice
+        // to an unprivileged app, so this usually lands at the default and is silently ignored - which the log says.
+        const int prio = setpriority(PRIO_PROCESS, 0, -10);
+        if (!os::env("PS2_CORES").empty()) {
+            std::string text;
+            for (const FastCore &core : c.all)
+                text += " " + std::to_string(core.id) + "(" + std::to_string(core.tier) + (core.khz ? "," + std::to_string(core.khz) : "") + ")";
+            std::fprintf(stderr, "[tune] %s on %d core(s); cores (tier):%s; nice %d (%s)\n",
+                         applied == 0 ? "the emulation is pinned" : "the cores could not be pinned", chosen,
+                         text.c_str(), -10, prio == 0 ? "refused, as always for an app" : "set");
+        }
     }
 #endif
 }
