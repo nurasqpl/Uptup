@@ -300,3 +300,28 @@ float→unsigned (`(unsigned)` в stb_truetype, `(u32)` в imgui/kernels).
   confirmed`; кнопка ищется по точному тексту (`find_text`), панель «Got it» сначала закрывается, поиск PLAY —
   до 4 попыток; если PLAY так и не найден — **run падает** (`status=1`), чтобы «живой pid» не считался успехом.
   В отчёт добавлены `the app's runtime lines: N` и первые 25 строк тегов `up_android|pcsx2gs|ps2|pcsx2|GodHandGS|NDK_LOG`.
+
+## 15. 2026-12-05: игра запускается, но не «играется» — и почему
+
+**Прогон 47523709031 (API 35) — главный результат:** PLAY нажат, `GameActivity` на экране, `640x320`, **1194 цвета**,
+300 с без падений. Последовательность: `[ShaderPrewarm] Complete: Prewarmed 112 pipelines` →
+`imgui: Initialize (context is created)` → `[boot] cdrom0:\SLUS_218.64;1, 5851096 bytes` → `[gs] SetGsCrt …` **дважды**
+(значит present прошёл и второй кадр начался). Прошлые прогоны умирали на первом `SetGsCrt`.
+
+**Но игра не идёт дальше:** в APK **нет C++ компилятора**, поэтому
+`[ee-live] … code the build does not have stops the game` и `[vu-live] … vector programs the build does not know run in
+t{he interpreter}`. Механизм: `dispatch.cpp:401` на промахе зовёт `ee::live::translate_missing(pc)`; если
+`ee::live::active()` == false (нет компилятора), вызывается `halt("missing code at 0x…")`, и `run()` выходит из цикла.
+То есть 328 скомпилированных EE-юнитов покрывают только начало; первый же вызов непереведённого кода = стоп, экран
+замирает на последнем кадре (отсюда «1194 цвета» и живой процесс).
+
+**Сделано для измерения (эта сессия):**
+- `runtime/src/system.cpp` — `report_progress()` в кадровом пути: раз в секунду `[fps] N frames in X s: Y frames a
+  second, the game runs` либо `… stopped: <причина>`. Раньше в логе о ходе игры не было ничего, и «живой процесс»
+  ничего не доказывал.
+- `up_android.cpp` — после `run()`: `[run] the game stopped: <halt_reason>` и `[run] the game ended with N, M frames drawn`.
+- `android/ci/emulator-check.sh` — в отчёт: `the app's runtime lines` (с `fps`), блок `the game's progress`
+  (последние `[fps]`/`the game stopped`/`frames drawn`).
+
+**Что это значит для задачи:** «запускается без краха» — достигнуто. «Играбельно» — нет: нужен компилятор на
+устройстве (в APK его нет) **или** полное AOT-покрытие игры. Это следующий большой шаг, не косметика.

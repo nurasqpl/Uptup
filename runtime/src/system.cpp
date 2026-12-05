@@ -252,6 +252,29 @@ void time_frames() {
     }
 }
 
+// The app's log: how far the game got, once a second, and why it stopped.
+// On a phone there is no console: the port sends stderr to logcat, but a run that never ends (the game's main loop) says
+// nothing there, and a run that stops is only "the screen stopped changing". These lines answer both: the frames drawn
+// in the last second (with the wall clock's rate) while the game runs, and the halt reason once it has stopped.
+void report_progress() {
+    static std::uint64_t last_frame = 0;
+    static std::chrono::steady_clock::time_point last_time = std::chrono::steady_clock::now();
+    static bool first = true;
+    const auto now_time = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(now_time - last_time).count();
+    if (seconds < 1.0)
+        return;
+    // The first line counts from the first frame, so it measures the run's start as well.
+    const std::uint64_t frames = g_frames - (first ? 0 : last_frame);
+    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %s%s\n",
+        static_cast<unsigned long long>(frames), seconds, static_cast<double>(frames) / seconds,
+        g_halted ? "stopped: " : "the game runs",
+        g_halted ? g_halt_reason.c_str() : "");
+    first = false;
+    last_frame = g_frames;
+    last_time = now_time;
+}
+
 // A program the boot program started (LoadExecPS2, ExecPS2) runs: the boot program's translation is off.
 bool g_other_program = false;
 void program_after_load();
@@ -408,6 +431,7 @@ void vblank() {
         }
     }
     report_load();
+    report_progress();
     time_frames();
     apply_presses();
     latch_pads();

@@ -217,11 +217,13 @@ PY
 # The arm64 -> x86_64 translator of the emulator, when it gives up on an instruction (the app is fine; the image's
 # translator is old): "Undefined instruction 0x..", then SIGILL in libndk_translation.so. Worth its own line.
 say "translator lines: $(grep -c -E 'ndk_translation|Undefined instruction' "$out/logcat.txt")"
-say "the app's runtime lines: $(grep -c -E '\[(gs|boot|window|run|ee|vu)\]' "$out/logcat.txt")"
+say "the app's runtime lines: $(grep -c -E '\[(gs|boot|window|run|ee|vu|fps)\]' "$out/logcat.txt")"
 # the first of them, by name: when the game starts, these say which renderer and which boot file; when it does not,
 # they are the last thing the app said before it went quiet.
 say "the app's own lines (up_android/pcsx2gs/ps2, first 25):"
 grep -h -E " (I|W|E|D)/(up_android|pcsx2gs|ps2|pcsx2|GodHandGS|NDK_LOG) *\(" "$out/logcat.txt" | head -n 25 | cut -c1-200 >> "$report"
+say "the game's progress (the last [fps] lines: frames drawn, and 'stopped: <reason>' when it stopped):"
+grep -h -E "\[fps\]|the game stopped|frames drawn" "$out/logcat.txt" | tail -n 8 | cut -c1-220 >> "$report"
 say "log (app's process $pid, and the native tags):"
 grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|ndk_translation|Undefined instruction|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
 # The GS's own messages (PCSX2 Console on Android goes to the NDK_LOG tag, not to a host callback): the lines from the first

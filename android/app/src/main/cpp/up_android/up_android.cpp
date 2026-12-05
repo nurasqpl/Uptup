@@ -338,7 +338,9 @@ void *game_main(void *) {
     ps2::boot(entry, {g.program});
     const int result = ps2::run();
     ps2::flush_memory_card();
-    logf("[run] the game ended with %d", result);
+    // The game's own loop only ends when something stops it (a halt, or the app going away): say why, and how far it got.
+    if (ps2::halted()) logf("[run] the game stopped: %s", ps2::halt_reason().c_str());
+    logf("[run] the game ended with %d, %llu frames drawn", result, static_cast<unsigned long long>(ps2::frames_run()));
     return nullptr;
 }
 
