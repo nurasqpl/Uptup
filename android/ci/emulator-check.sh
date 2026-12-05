@@ -154,7 +154,7 @@ print(f"screen {w}x{h}: {100 * black // total}% black pixels, {len(colors)} colo
 PY
 say "log lines in logcat: $(grep -c . "$out/logcat.txt")"
 say "log (app's process $pid, and the native tags):"
-grep -E "( $pid )|up_android|pcsx2|ps2 |AndroidRuntime|FATAL|UnsatisfiedLink|signal" "$out/logcat.txt" | tail -n 45 | cut -c1-180 >> "$report"
+grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
 say "log, the last lines of any tag:"
 tail -n 12 "$out/logcat.txt" | cut -c1-180 >> "$report"
 

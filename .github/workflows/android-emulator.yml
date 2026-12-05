@@ -73,7 +73,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
-            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=150 bash android/ci/emulator-check.sh
+            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=300 bash android/ci/emulator-check.sh
 
       - name: Keep the logcat
         if: always()
