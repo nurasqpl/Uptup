@@ -155,12 +155,18 @@ PY
 say "log lines in logcat: $(grep -c . "$out/logcat.txt")"
 say "log (app's process $pid, and the native tags):"
 grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|\[(boot|window|gs|fps|run|ee|vu)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
+# The GS's own messages (PCSX2 Console on Android goes to the NDK_LOG tag, not to a host callback): the lines from the first
+# window request on, and the error/Vulkan ones from the whole log.
+say "GS messages (NDK_LOG) from the first window request on:"
+awk '/AcquireRenderWindow|NDK_LOG/ { if (/AcquireRenderWindow/) f = 1; if (f && /NDK_LOG|pcsx2gs/) { print; n++ } } n >= 70 { exit }' "$out/logcat.txt" | cut -c1-220 >> "$report"
+say "GS errors and Vulkan lines (NDK_LOG):"
+grep 'NDK_LOG' "$out/logcat.txt" | grep -i -E 'error|fail|vulkan|vk|device|surface|adapter|gpu|driver|swap|extension|warn' | tail -n 60 | cut -c1-220 >> "$report"
 say "log, the last lines of any tag:"
 tail -n 12 "$out/logcat.txt" | cut -c1-180 >> "$report"
 
 # the report as annotations: GitHub keeps only some of them, so the most important lines are first
 escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
-head -c 12000 "$report" > "$out/report.cut"
+head -c 27000 "$report" > "$out/report.cut"
 split -C 2800 "$out/report.cut" "$out/part."
 for part in "$out"/part.*; do echo "::notice title=emulator report::$(escape < "$part")"; done
 cat "$report" >> "$summary"
