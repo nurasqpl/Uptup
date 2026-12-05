@@ -739,7 +739,7 @@ if(PS2_JNI)
     if(PS2_PREBUILT)
         message(FATAL_ERROR "PS2_JNI needs the runtime built from source: leave PS2_RUNTIME_LIB empty")
     endif()
-    add_library(up_android SHARED android/app/src/main/cpp/up_android/up_android.cpp)
+    add_library(up_android SHARED android/app/src/main/cpp/up_android/up_android.cpp host/stretch.cpp)
     target_include_directories(up_android PRIVATE android/app/src/main/cpp)
     if(PS2_GENERATED)
         # the generated code is registered by name from up_android.cpp; whole-archive keeps its object from being left out
