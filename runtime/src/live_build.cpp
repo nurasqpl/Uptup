@@ -125,6 +125,14 @@ bool spawn(const std::vector<std::string> &args, const fs::path &log, Process &o
     CloseHandle(pi.hThread);
     out.handle = pi.hProcess;
     return true;
+#elif defined(__ANDROID__) && __ANDROID_API__ < 28
+    // bionic has posix_spawn only from API 28, and the Android app's minimum is 26: a phone of that age could not load the
+    // library. A phone has no compiler to run here anyway (the live translation is off on Android), so this is "no compiler".
+    (void)args;
+    (void)log;
+    (void)low;
+    (void)out;
+    return false;
 #else
     std::vector<std::string> storage = args;
     std::vector<char *> argv;
