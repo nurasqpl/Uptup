@@ -786,9 +786,10 @@ void tick() {
         if (peak_out > 0) ++level_nonzero;
         level_peak = std::max<std::uint64_t>(level_peak, static_cast<std::uint64_t>(peak_out));
         if (++level_until % kLevelBatchesPerSecond == 0) {
-            std::fprintf(stderr, "[spu2] %llu samples a second, %llu of them not silent, peak %llu (of 32767)%s\n",
+            std::fprintf(stderr, "[spu2] %llu samples a second, %llu of them not silent, peak %llu (of 32767), output %s%s\n",
                          static_cast<unsigned long long>(level_batches * kBatch),
                          static_cast<unsigned long long>(level_nonzero * kBatch), static_cast<unsigned long long>(level_peak),
+                         g_sink ? "open" : "NOT open",
                          level_peak ? "" : " - the emulated sound chip itself is silent");
             level_peak = level_nonzero = 0;
         }
@@ -1066,6 +1067,7 @@ void reset() {
     if (!chip.empty() && g_chip_wav.open(chip)) std::fprintf(stderr, "[spu2] writing the sound chip's output to %s\n", chip.c_str());
     // the sink is set before the machine resets (host/window.cpp opens the sound device first)
     if (!out.empty() && out != chip && !g_sink && g_out_wav.open(out)) std::fprintf(stderr, "[spu2] writing the sound to %s (no sound device)\n", out.c_str());
+    std::fprintf(stderr, "[spu2] reset: the sound output is %s\n", g_sink ? "open (the app's AAudio stream)" : "NOT open: nothing can be heard");
 }
 
 void restart_ticks() { g_tick_pending = false; }
