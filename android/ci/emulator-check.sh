@@ -212,6 +212,7 @@ say "checked APK: $(basename "$apk") ($(stat -c %s "$apk") bytes)"
 say "renderer asked for / opened: ${RENDERER:-vulkan} / $(grep -h -o 'the GS draws with [A-Za-z]*' "$out/logcat.txt" | tail -n 1)"
 say "the game: $(grep -h -o '\[fps\].*' "$out/logcat.txt" | tail -n 1)"
 say "the sound: $(grep -h -o '\[spu2\].*' "$out/logcat.txt" | tail -n 1)"
+say "the cores: $(grep -h -o '\[tune\].*' "$out/logcat.txt" | tail -n 1)"
 # A native crash (the game runs in the app's process, so a crash kills it even when the app is listed again later): the
 # fatal-signal line, and the tombstone's backtrace (the device's copy of the stripped library keeps the dynamic symbols).
 crash=$(grep -m1 -E 'Fatal signal|F/DEBUG.*signal [0-9]+' "$out/logcat.txt" | cut -c1-240)
@@ -273,7 +274,7 @@ grep -h -E " (I|W|E|D)/(up_android|pcsx2gs|ps2|pcsx2|GodHandGS|NDK_LOG) *\(" "$o
 say "the game's progress (the last [fps] lines: frames drawn, and 'stopped: <reason>' when it stopped):"
 grep -h -E "\[fps\]|the game stopped|frames drawn" "$out/logcat.txt" | tail -n 8 | cut -c1-220 >> "$report"
 say "log (app's process $pid, and the native tags):"
-grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|ndk_translation|Undefined instruction|\[(boot|window|gs|fps|run|ee|vu|spu2|audio)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
+grep -E "up_android|pcsx2|AndroidRuntime|FATAL|UnsatisfiedLink|SIG[A-Z]+|ndk_translation|Undefined instruction|\[(boot|window|gs|fps|run|ee|vu|spu2|audio|tune)|error|fail" "$out/logcat.txt" | grep -v -E 'fileio|iop-tty' | tail -n 60 | cut -c1-200 >> "$report"
 # The GS's own messages (PCSX2 Console on Android goes to the NDK_LOG tag, not to a host callback): the lines from the first
 # window request on, and the error/Vulkan ones from the whole log.
 say "GS messages (NDK_LOG) from the first window request on:"
