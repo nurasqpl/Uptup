@@ -187,6 +187,9 @@ bool attach(int kind, void *surface, std::uint32_t width, std::uint32_t height)
         // like a slow phone (it caused a fall from 9 fps to 5 until the setting read one step off).
         std::fprintf(stderr, "[gs] pcsx2: the GS draws with %s at %.2fx internal resolution\n", pcsx2gs_bridge::renderer_name(),
                      static_cast<double>(g_scale));
+        // The app's Hardware Download Mode (PS2_PCSX2_DOWNLOAD, set by up_android.cpp): 0 exact .. 4 no read-backs.
+        if (const char *mode = std::getenv("PS2_PCSX2_DOWNLOAD"))
+            pcsx2gs_bridge::set_download_mode(std::atoi(mode));
         g_opened = true;
         for (const EarlyChunk &c : g_early) send_gif(c.path, c.bytes.data(), c.qwc);
         g_early.clear();

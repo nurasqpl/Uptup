@@ -139,6 +139,12 @@ class SettingsRepository(context: Context) {
         }
         set(value) = putInt("renderer_idx_v4", value.coerceIn(0, 2))
 
+    // PCSX2's Hardware Download Mode (0 Enabled .. 4 Disabled). Vulkan/OpenGL draw exactly at 0; a phone that cannot
+    // afford the GPU read-backs moves down this list and lives with the effects it loses.
+    var downloadModeIdx: Int
+        get() = getSafeInt("download_mode_idx", 0).coerceIn(0, 4)
+        set(value) = putInt("download_mode_idx", value.coerceIn(0, 4))
+
     var resolutionIdx: Int
         get() {
             if (!prefs.contains("res_idx_v5")) {

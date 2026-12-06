@@ -68,4 +68,10 @@ void update_window(void* surface, uint32_t width, uint32_t height);
 // Internal resolution multiplier. Applies on the next frame.
 void set_scale(float scale);
 
+// How the GS treats textures a game reads back out of the GPU (PCSX2's Hardware Download Mode). A phone's GPU read-back
+// is slow, and a game that does it every frame can spend most of a frame on it; the modes trade exactness for speed.
+// The values are PCSX2's own order: 0 Enabled, 1 EnabledForceFull, 2 NoReadbacks, 3 Unsynchronized, 4 Disabled.
+// Applies on the next frame.
+void set_download_mode(int mode);
+
 } // namespace pcsx2gs_bridge

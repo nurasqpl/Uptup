@@ -133,6 +133,7 @@ struct State {
 
     std::atomic<bool> spike_logging{false};
     std::atomic<float> scale{1.0f};  // the internal resolution multiplier of the GS (setResolutionScale)
+    std::atomic<int> download_mode{0};  // PCSX2's Hardware Download Mode (setDownloadMode): 0 = exact, 4 = no read-backs
 };
 
 State g;
@@ -665,6 +666,20 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionSc
         logf("[gs] the internal resolution is now %.2fx (the setting: %d)", static_cast<double>(kScales[clamped - 1]), clamped);
     }
 }
+// PCSX2's Hardware Download Mode. A phone's GPU read-back is slow, and a game that reads the frame back every frame
+// spends most of that frame on it; the modes trade exactness for speed. The port this app came from (God Hand) ships
+// Disabled; here Enabled (exact) is the default until a game is known to be fine with less.
+// 0 Enabled, 1 EnabledForceFull, 2 NoReadbacks, 3 Unsynchronized, 4 Disabled.
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setDownloadMode(JNIEnv *, jobject, jint mode) {
+    const int clamped = mode < 0 ? 0 : (mode > 4 ? 4 : mode);
+    g.download_mode.store(clamped);
+    if (pcsx2gs_bridge::is_open()) {
+        static const char *const kNames[] = {"Enabled", "EnabledForceFull", "NoReadbacks", "Unsynchronized", "Disabled"};
+        pcsx2gs_bridge::set_download_mode(clamped);
+        logf("[gs] the hardware download mode is now %s", kNames[clamped]);
+    }
+}
+
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setHudLayout(JNIEnv *, jobject, jint) { stub("setHudLayout"); }
 
 // ---- HUD statistics ----
@@ -779,6 +794,12 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreate
         char text[32];
         std::snprintf(text, sizeof text, "%.2f", static_cast<double>(g.scale.load()));
         ps2::os::set_env("PS2_PCSX2_SCALE", text);
+    }
+    // The hardware download mode, read by gs::init()/attach() across the bridge before Kotlin can call the setter.
+    {
+        char text[16];
+        std::snprintf(text, sizeof text, "%d", g.download_mode.load());
+        ps2::os::set_env("PS2_PCSX2_DOWNLOAD", text);
     }
     logf("[gs] renderer from the app: %s", renderer_idx == 1 ? "OpenGL ES" : "Vulkan");
     if (!g.started) start_runtime_locked();

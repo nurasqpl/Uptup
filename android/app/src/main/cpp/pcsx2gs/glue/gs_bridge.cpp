@@ -262,4 +262,19 @@ void set_scale(float scale)
 	GSUpdateConfig(options);
 }
 
+void set_download_mode(int mode)
+{
+	std::lock_guard<std::mutex> lock(g_mutex);
+	if (!g_open)
+		return;
+	static const GSHardwareDownloadMode kModes[] = {GSHardwareDownloadMode::Enabled, GSHardwareDownloadMode::EnabledForceFull,
+	                                                GSHardwareDownloadMode::NoReadbacks, GSHardwareDownloadMode::Unsynchronized,
+	                                                GSHardwareDownloadMode::Disabled};
+	if (mode < 0 || mode > 4)
+		return;
+	Pcsx2Config::GSOptions options = GSConfig;
+	options.HWDownloadMode = kModes[mode];
+	GSUpdateConfig(options);
+}
+
 } // namespace pcsx2gs_bridge

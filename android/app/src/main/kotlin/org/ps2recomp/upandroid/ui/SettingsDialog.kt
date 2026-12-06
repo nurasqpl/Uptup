@@ -350,8 +350,8 @@ class SettingsDialog(
     // ==========================================
     private fun buildGraphicsTab() {
         addSectionHeader("GPU RENDERING ENGINE")
-        addNote("Applied: Renderer (Vulkan / OpenGL ES, with a fallback), resolution scale is not wired yet and the " +
-            "picture keeps the game's own 640x320-times-scale size. Aspect ratio and HUD layout are not applied yet.")
+        addNote("Applied: Renderer (Vulkan / OpenGL ES, with a fallback), Internal Resolution, Hardware Download Mode. " +
+            "Aspect ratio and HUD layout are not applied yet.")
 
         addSpinnerRow(
             if (isMidGame) "Graphics Renderer (Set in Main Menu)" else "Graphics Renderer",
@@ -387,6 +387,26 @@ class SettingsDialog(
             settings.resolutionIdx = actualIdx
             if (isMidGame) {
                 NativeBridge.setResolutionScale(actualIdx)
+            }
+        }
+
+        // PCSX2's Hardware Download Mode. A phone's GPU cannot read a frame back cheaply, and a game that does it every
+        // frame loses most of that frame there; the modes below trade exactness for speed. "Enabled" stays the default:
+        // it is the only one that draws every game right, the others are a per-game experiment.
+        addSpinnerRow(
+            "Hardware Download Mode (GPU read-backs)",
+            listOf(
+                "Enabled (Exact - Slowest, Default)",
+                "Enabled + Force Full (Exact, no partial reads)",
+                "No Read-backs (Faster - some effects may go missing)",
+                "Unsynchronized (Fast, effects may lag a frame)",
+                "Disabled (Fastest - effects can be wrong)"
+            ),
+            settings.downloadModeIdx
+        ) { pos ->
+            settings.downloadModeIdx = pos
+            if (isMidGame) {
+                NativeBridge.setDownloadMode(pos)
             }
         }
 

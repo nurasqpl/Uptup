@@ -44,6 +44,8 @@ object NativeBridge {
     external fun setFpsMode(fpsIdx: Int)
     external fun setAspectRatio(aspectIdx: Int)
     external fun setResolutionScale(resScaleIdx: Int)
+    // PCSX2's Hardware Download Mode: 0 Enabled, 1 EnabledForceFull, 2 NoReadbacks, 3 Unsynchronized, 4 Disabled
+    external fun setDownloadMode(mode: Int)
     external fun setHudLayout(mode: Int)
 
     // HUD statistics

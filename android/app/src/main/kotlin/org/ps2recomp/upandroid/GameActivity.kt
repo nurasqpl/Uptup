@@ -632,6 +632,9 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         val fpsIdx = intent.getIntExtra("fpsIdx", settings.fpsIdx)
         val hudLayoutIdx = intent.getIntExtra("hudLayoutIdx", settings.hudLayoutIdx)
         NativeBridge.setHudLayout(hudLayoutIdx)
+        // The GS is opened with these: the resolution and the read-back mode must be known before it opens, not after.
+        NativeBridge.setResolutionScale(resolutionIdx)
+        NativeBridge.setDownloadMode(settings.downloadModeIdx)
 
         // The folder the disc was read into (IsoCacheProcessor): the boot ELF, the GS shaders and the GS cache are there.
         val cachePath = IsoCacheProcessor(this).cacheDir.absolutePath
