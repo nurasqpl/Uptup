@@ -1301,8 +1301,17 @@ void thread_tune(Who who) {
     // above cost frames, so it stays out of the way until it is measured faster there. The code is kept: it is the
     // placement of the Android port this app came from (thread_affinity.cpp), and with PS2_CORES=1 the log says what it
     // would take.
-    if (os::env("PS2_BIG_ONLY") != "1") return;
     const Cores &c = cores();
+    if (who == Who::Emulation && !os::env("PS2_CORES").empty()) {
+        // The phone's cores as the runtime sees them (tier 1 = the fastest kind; /proc/cpuinfo decides, not the clock):
+        // the first question for a slow frame is whether this phone even has a fast core, and whether the emulation is
+        // on it. Printed before the switch below, because it matters just as much when the placement stays off.
+        std::string text;
+        for (const FastCore &core : c.all) text += " " + std::to_string(core.id) + "(" + std::to_string(core.tier) + (core.khz ? "," + std::to_string(core.khz) : "") + ")";
+        std::fprintf(stderr, "[tune] the phone's cores (id(tier,khz)):%s; big %zu of %zu; the emulation runs on core %d\n", text.c_str(), c.big.size(),
+                     c.all.size(), sched_getcpu());
+    }
+    if (os::env("PS2_BIG_ONLY") != "1") return;
     if (c.big.empty() || c.all.size() < 4 && c.big.size() < 3) {
         if (who == Who::Emulation && !os::env("PS2_CORES").empty())
             std::fprintf(stderr, "[tune] the phone's cores cannot be told apart (%zu big): the scheduler places the threads\n",
