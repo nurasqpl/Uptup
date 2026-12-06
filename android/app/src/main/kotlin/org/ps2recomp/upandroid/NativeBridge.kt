@@ -24,6 +24,9 @@ object NativeBridge {
     external fun buildAfsFastIndex(cacheDir: String)
     external fun unpackImsArchive(cacheDir: String): Boolean
     external fun setGameCacheDirectory(path: String)
+    // Where the vector (VU1) programs this build has no compiled version for are recorded, so a run on the phone can
+    // hand them to the next build (they are copied into seeds/<game>/vu1, which the recompile workflow compiles in).
+    external fun setVectorProgramFolder(path: String)
 
     // Pad and vibration
     external fun updatePadState(buttonMask: Int, lx: Float, ly: Float, rx: Float, ry: Float)

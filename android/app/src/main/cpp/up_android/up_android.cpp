@@ -131,6 +131,12 @@ struct State {
     std::atomic<bool> audio_stop{false};
     std::thread audio_thread;
 
+    // Where the vector programs this build has no compiled version for are written, when the app names a folder
+    // (setVectorProgramFolder). The runtime records them (PS2_VU_RECORD / PS2_VU0_RECORD, vu_micro.cpp), the app copies
+    // them out, and the next build compiles them in from seeds/<game>/vu1 - that is what closes the AOT gap on a phone,
+    // which has no C++ compiler to close it at run time the way the desktop build does.
+    std::string vu_record_dir;
+
     std::atomic<bool> spike_logging{false};
     std::atomic<float> scale{1.0f};  // the internal resolution multiplier of the GS (setResolutionScale)
     std::atomic<int> download_mode{0};  // PCSX2's Hardware Download Mode (setDownloadMode): 0 = exact, 4 = no read-backs
@@ -737,6 +743,27 @@ JNIEXPORT jlong JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getLastFrameWo
 // ---- Frame spike log (diagnostics) ----
 
 JNIEXPORT jstring JNICALL Java_org_ps2recomp_upandroid_NativeBridge_getLastSpikeReport(JNIEnv *, jobject) { return nullptr; }
+
+// The folder the vector programs this build lacks are recorded into, so that a run on the phone can hand them to the
+// next build (they are copied to seeds/<game>/vu1). An empty path turns the recording off. The runtime reads the two
+// switches once, at the first vector call, so this sets them before the game starts (the app calls it with the rest).
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setVectorProgramFolder(JNIEnv *env, jobject, jstring path) {
+    const std::string dir = path ? to_std(env, path) : std::string();
+    {
+        std::lock_guard<std::mutex> lock(g.mutex);
+        g.vu_record_dir = dir;
+    }
+    if (dir.empty()) {
+        logf("[vu] the vector programs this build lacks are not recorded");
+        return;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(dir + "/vu1", ec);
+    std::filesystem::create_directories(dir + "/vu0", ec);
+    ps2::os::set_env("PS2_VU_RECORD", dir + "/vu1");
+    ps2::os::set_env("PS2_VU0_RECORD", dir + "/vu0");
+    logf("[vu] the vector programs this build lacks are recorded into %s", dir.c_str());
+}
 
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setSpikeLoggingEnabled(JNIEnv *, jobject, jboolean enabled) {
     g.spike_logging.store(enabled == JNI_TRUE);

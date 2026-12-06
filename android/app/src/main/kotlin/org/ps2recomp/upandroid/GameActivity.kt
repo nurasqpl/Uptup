@@ -639,6 +639,13 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         // The folder the disc was read into (IsoCacheProcessor): the boot ELF, the GS shaders and the GS cache are there.
         val cachePath = IsoCacheProcessor(this).cacheDir.absolutePath
         NativeBridge.setGameCacheDirectory(cachePath)
+        // The vector programs this build lacks are recorded outside the app's storage, where a person can copy them
+        // into seeds/<game>/vu1 of the port (Android/data/<package>/files/vu-record). The desktop build compiles such a
+        // program while the game runs; a phone has no C++ compiler, so the only way to a complete build is this: the
+        // phone records what it met, the next build has it.
+        NativeBridge.setVectorProgramFolder(
+            (getExternalFilesDir("vu-record") ?: java.io.File(filesDir, "vu-record")).absolutePath
+        )
 
         NativeBridge.setAudioChannelVolumes(
             settings.masterVolume,
