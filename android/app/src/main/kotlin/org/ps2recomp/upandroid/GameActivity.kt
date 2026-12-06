@@ -643,9 +643,12 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         // into seeds/<game>/vu1 of the port (Android/data/<package>/files/vu-record). The desktop build compiles such a
         // program while the game runs; a phone has no C++ compiler, so the only way to a complete build is this: the
         // phone records what it met, the next build has it.
-        NativeBridge.setVectorProgramFolder(
-            (getExternalFilesDir("vu-record") ?: java.io.File(filesDir, "vu-record")).absolutePath
-        )
+        val vuRecordDir = getExternalFilesDir("vu-record") ?: java.io.File(filesDir, "vu-record")
+        // If the folder cannot be made, the recording silently does nothing and the log says nothing either - write the
+        // path into logcat here, from the app's side, so a run that does not record can be told from one that had
+        // nothing to record.
+        android.util.Log.i("up_android", "[vu] recording folder (app side): ${vuRecordDir.absolutePath} canWrite=${vuRecordDir.let { it.mkdirs(); it.canWrite() }}")
+        NativeBridge.setVectorProgramFolder(vuRecordDir.absolutePath)
 
         NativeBridge.setAudioChannelVolumes(
             settings.masterVolume,
