@@ -241,6 +241,17 @@ build_native() {
   ps2_ninja "$native" ps2run || exit 1
 }
 
+# The recorded vector programs, one file per program (vurecomp keeps one copy per key; the count here is of files, which is
+# what the round adds and what [5/6] compiles).
+count_vu_recorded() {
+  local n=0
+  for unit in vu0 vu1; do
+    [ -d "$game/$unit" ] || continue
+    n=$(( n + $(find "$game/$unit" -maxdepth 1 -name '*.bin' 2> /dev/null | wc -l) ))
+  done
+  echo "$n"
+}
+
 echo "== [4/6] exploring"
 if [ "$explore" = 1 ]; then
   for ((round = 1; round <= rounds; round++)); do
@@ -248,6 +259,12 @@ if [ "$explore" = 1 ]; then
     echo "[port] testing round $round of at most $rounds"
     rm -f "$game/misses.txt" "$game/explore.ps2" "$game/explore_ram.bin"
     programs_before=$(count_programs)
+    # The vector programs the run meets without a compiled version are recorded into $game/vu1 and $game/vu0 (PS2_VU_RECORD
+    # below) and compiled into the build by vurecomp at [5/6]. They were not counted anywhere, so a round that found no new
+    # entry points and no new window stopped the loop - while the vector side was still being filled call by call, on the
+    # phone more than anywhere (19 different programs, 4000 calls a second, measured). A round that found new ones keeps
+    # going: that is the loop that makes the port complete.
+    vu_before=$(count_vu_recorded)
     code=0
     PS2_DUMP="$game/explore_ram.bin" PS2_GPU_LOW_POWER=1 PS2_VU0_RECORD="$game/vu0" PS2_VU_RECORD="$game/vu1" "$native/ps2run" "$elf" --disc "$iso" --misses "$game/misses.txt" --memcard "$game/explore.ps2" \
       "${wide[@]}" "${patches[@]}" --frames "$frames" "${presses[@]}" --frames-dir "$game/shots" --frame-every 300 > "$game/explore.log" 2>&1 || code=$?
@@ -278,8 +295,10 @@ with open(entries, 'a') as out:
 print(len(new))
 EOF
 )
-    echo "round $round: ${reason:-ran to the end}, $added new entry points, $captured new window images$([ "${started:-0}" = 0 ] || echo ", $started new programs it started")"
-    [ "$added" -gt 0 ] || [ "$captured" -gt 0 ] || [ "${started:-0}" -gt 0 ] || break
+    vu_after=$(count_vu_recorded)
+    vu_added=$(( vu_after - vu_before ))
+    echo "round $round: ${reason:-ran to the end}, $added new entry points, $captured new window images$([ "${started:-0}" = 0 ] || echo ", $started new programs it started")$([ "$vu_added" = 0 ] || echo ", $vu_added vector programs recorded")"
+    [ "$added" -gt 0 ] || [ "$captured" -gt 0 ] || [ "${started:-0}" -gt 0 ] || [ "$vu_added" -gt 0 ] || break
     translate
   done
   echo "frames of the last run are in games/$name/shots, its log in games/$name/explore.log"
