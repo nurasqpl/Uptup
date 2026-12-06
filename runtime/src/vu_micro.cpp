@@ -1178,8 +1178,14 @@ void interpret(int unit, std::uint32_t pc) {
     // The plain case (no checking, timing, counting or tracing switch, no JIT) goes straight to the program the entry cache already knows:
     // what run_entry and lookup would do for it, without their set-up. Anything else (a new program, a changed code memory, a program
     // that is not compiled) takes the long way.
-    static const bool plain = std::getenv("PS2_VU_INTERPRET") == nullptr && std::getenv("PS2_VU_COUNT") == nullptr && std::getenv("PS2_VU_CHECK") == nullptr &&
-                              std::getenv("PS2_VU_TIME") == nullptr && std::getenv("PS2_TRACE_VU1RUN") == nullptr && jit::mode() == 0;
+    // A recording run must not take this path: it calls the entry cache's compiled function directly, so lookup() - the
+    // only place a program the build lacks is written out (PS2_VU_RECORD) - is never reached for a program the build
+    // *does* have, and for one it does not, run_entry() is reached once and then the cache holds it. A run with
+    // PS2_VU_RECORD set is exactly the run whose purpose is to see every program, so it takes the long way.
+    static const bool recording = !ps2::os::env("PS2_VU_RECORD").empty() || !ps2::os::env("PS2_VU0_RECORD").empty();
+    static const bool plain = !recording && std::getenv("PS2_VU_INTERPRET") == nullptr && std::getenv("PS2_VU_COUNT") == nullptr &&
+                              std::getenv("PS2_VU_CHECK") == nullptr && std::getenv("PS2_VU_TIME") == nullptr &&
+                              std::getenv("PS2_TRACE_VU1RUN") == nullptr && jit::mode() == 0;
     for (;;) {
         if (plain && !live::ready()) {
             const EntryCache &e = g_entries[(pc & 16383u) >> 3];
