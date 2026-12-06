@@ -1370,7 +1370,31 @@ void core_sample(Who who) {
     }
     g_core_log.last_print = t;
 #else
-    (void)who;
+    // Android and Linux, with PS2_CORES=1: which core each of the three heavy threads was actually on. The kernel is
+    // free to move a thread, and on a phone it does (a hot core is throttled or a small core looks idle); without this
+    // line there is no way to see whether the emulation ended up on a little core, which AetherSX2's notes name as the
+    // first thing to check when the frame rate is bad. sched_getcpu() is one vDSO call, cheap enough per frame.
+    static const bool on = !os::env("PS2_CORES").empty();
+    if (!on) return;
+    const int cpu = sched_getcpu();
+    if (cpu < 0) return;
+    g_core_log.seen[static_cast<int>(who)][cpu & 63].fetch_add(1, std::memory_order_relaxed);
+    if (who != Who::Emulation) return;
+    const std::uint64_t t = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    if (t - g_core_log.last_print < 3000) return;
+    if (g_core_log.last_print) {
+        static const char *const kNames[3] = {"emulation", "vector units", "window"};
+        for (int w = 0; w < 3; ++w) {
+            std::uint32_t total = 0, n[64];
+            for (int i = 0; i < 64; ++i) total += n[i] = g_core_log.seen[w][i].exchange(0);
+            if (!total) continue;
+            std::string line;
+            for (int i = 0; i < 64; ++i)
+                if (n[i] * 50 >= total) line += " #" + std::to_string(i) + ":" + std::to_string(n[i] * 100 / total) + "%";
+            std::fprintf(stderr, "[cores] %-12s%s\n", kNames[w], line.c_str());
+        }
+    }
+    g_core_log.last_print = t;
 #endif
 }
 
