@@ -1271,7 +1271,14 @@ Result generate_files(std::vector<Input> inputs, const fs::path &out_dir, std::u
     for (std::size_t i = 0; i < programs.size(); ++i) {
         std::string name, body = generate(programs[i], name, &vu0_peers);
         if (name.empty()) {
-            std::fprintf(stderr, "vu%d %016llX at %04X: unsupported control flow or pipeline plan; using interpreter\n", programs[i].unit, static_cast<unsigned long long>(programs[i].key), programs[i].entry);
+            // The key is what the phone calls the program in its own log ("a vector program the build lacks: <key>"), so
+            // the two lines can be put side by side: a program the phone interprets and this line skips is the same key
+            // twice, and that is how a program that cannot be translated is told from one that was never recorded.
+            static int told = 0;
+            if (told < 40) {
+                ++told;
+                std::fprintf(stderr, "vu%d %016llX at %04X: unsupported control flow or pipeline plan; using interpreter\n", programs[i].unit, static_cast<unsigned long long>(programs[i].key), programs[i].entry);
+            }
             continue;
         }
         if (names.size() != i) programs[names.size()] = std::move(programs[i]);
