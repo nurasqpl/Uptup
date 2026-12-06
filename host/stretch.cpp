@@ -262,6 +262,25 @@ void SoundPipe::push(const std::int16_t *lr, std::size_t frames, double now) {
     dropped_ += frames - took;
 }
 
+double SoundPipe::note_sound(std::size_t frames, double now) {
+    constexpr double kWindow = 0.5;   // the port this follows: 0.5 s windows of the sound the chip produced
+    constexpr double kSilent = 0.2;   // a window with under a fifth of the expected sound says nothing about the speed
+    if (window_start_ < 0.0) window_start_ = now;
+    window_frames_ += static_cast<double>(frames);
+    const double window = now - window_start_;
+    if (window < kWindow) return sound_speed_;
+    const double measured = window_frames_ / (window * static_cast<double>(kRate));
+    window_start_ = now;
+    window_frames_ = 0.0;
+    if (measured > kSilent) {
+        // Smoothed as the port does it (0.6 old, 0.4 new): one long frame must not swing the speed.
+        sound_speed_ = std::min(1.1, sound_speed_ * 0.6 + measured * 0.4);
+        slow_windows_ = measured < 0.97 ? slow_windows_ + 1 : 0;
+        speed_from_sound_.store(sound_speed_, std::memory_order_relaxed);
+    }
+    return sound_speed_;
+}
+
 void SoundPipe::frame(double now) {
     const double dt = pace_frame_time_ < 0.0 ? 0.0 : std::max(0.0, now - pace_frame_time_);
     pace_frame_time_ = now;
@@ -301,7 +320,12 @@ void SoundPipe::frame(double now) {
 // ---- device thread
 
 double SoundPipe::choose_tempo(double now, double waiting_ms) {
-    const double rate = rate_.load(std::memory_order_relaxed), gap = frame_gap_.load(std::memory_order_relaxed);
+    // The speed of the game. This file's own reading comes from the frame gaps; the Android port this app came from
+    // measures the same thing from the sound the chip produces, which keeps working when the frame times say nothing
+    // useful (a phone whose frames are long and uneven). The sound reading wins when there is one.
+    const double from_sound = speed_from_sound_.load(std::memory_order_relaxed);
+    const double rate = from_sound > 0.0 ? from_sound : rate_.load(std::memory_order_relaxed);
+    const double gap = frame_gap_.load(std::memory_order_relaxed);
     const double last = last_push_.load(std::memory_order_relaxed), s_min = 1.0 / config_.max_ratio;
     if (last >= 0.0 && now - last > kHeld) return 1.0;  // the game is held (a window dragged, a message box): what is left plays out at the plain speed
     double s = 1.0;

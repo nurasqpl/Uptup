@@ -114,6 +114,14 @@ public:
     bool full() const { return queued_ms() > pace_limit_ms_; }
     // The tempo now: 1 plays as made, 0.5 twice as slow.
     double tempo() const { return tempo_.load(std::memory_order_relaxed); }
+
+    // ---- the speed of the game as the Android port measures it ----------------------------------------------
+    // host/stretch.cpp's controller learns the speed from frame() calls, which is right on a desktop. The Android port
+    // this app came from measures it instead from the sound the emulated chip produces over 0.5 s windows, and that
+    // needs no cooperation from the pacing code at all. Both are kept: this one overrides when it has a reading, and a
+    // window with almost no sound (a load, a pause) is ignored rather than believed.
+    // Called on the emulation thread for every block of sound the chip makes. Returns the smoothed speed, 1 = full.
+    double note_sound(std::size_t frames, double now);
     // Drop what is waiting (a state was loaded); the device thread does it before its next block.
     void flush() { flush_.store(true, std::memory_order_relaxed); }
 
@@ -140,6 +148,11 @@ private:
     std::atomic<double> position_{0.0}, tempo_{1.0}, last_push_{-1.0};
     std::atomic<double> device_block_ms_{0.0};  // callback granularity, for recovery headroom
     std::atomic<double> rate_{1.0}, frame_gap_{0.0};  // from the emulation thread: speed of the game, longest recent frame (seconds)
+    std::atomic<double> speed_from_sound_{-1.0};      // the same, from the sound the chip makes (note_sound): -1 = no reading
+
+    // the speed window: emulation thread only
+    double window_start_ = -1.0, window_frames_ = 0.0, sound_speed_ = 1.0;
+    unsigned slow_windows_ = 0;
 
     // emulation thread only
     struct Mark {

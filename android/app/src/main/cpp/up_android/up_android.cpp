@@ -283,6 +283,9 @@ void audio_sink(const std::int16_t *samples, std::size_t frames) {
     // would cost a copy of every 32-frame batch on the emulation thread.
     const double now = audio_seconds();
     g.pipe->push(samples, frames, now);
+    // The speed of the game from the sound itself, the way the Android port this app came from measures it: no frame
+    // timing needed, so it keeps working when the frames are long and uneven, which is exactly the case on a phone.
+    g.pipe->note_sound(frames, now);
     g.last_push_time = now;
 }
 
@@ -469,17 +472,13 @@ void start_runtime_locked() {
     // The wait is the other half, and the desktop build has it (host/window.cpp): while more sound is waiting than the
     // pace allows, the game is held. Without it a phone whose frames are fast enough now and then fills the queue with
     // seconds of sound, and the delay to the speaker grows without bound (the ring used to hide this by dropping).
+    // Only the cadence, never a wait. The pipe needs the frame times to know how much to stretch the sound, but nothing
+    // in this port may hold the emulation thread: it is the thread that draws every frame. An earlier version waited here
+    // while the sound queue was full (the desktop build does that, and at 60 fps it costs nothing); on a phone it took
+    // frames away - 11 fps became 7. Sound that runs out shows as `silence` in the [audio] line and is the pipe
+    // controller's business, not a reason to stop the game.
     ps2::g_options.on_vblank = [] {
-        if (!g.pipe) return;
-        const double now = audio_seconds();
-        g.pipe->frame(now);
-        const double started = now;
-        // 40 ms: enough to let the sound drain below the pace mark, small enough that a game at 5 fps does not lose a
-        // fifth of each frame to it (the desktop can afford a second here because it runs at 60).
-        while (g.pipe->full() && audio_seconds() - started < 0.04) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        // The wait is not the game being slow: the speed measured from the frames must not include it, or the sound is
-        // stretched twice for the same cause.
-        g.pipe->note_wait(audio_seconds() - started);
+        if (g.pipe) g.pipe->frame(audio_seconds());
     };
     if (ps2::os::env("PS2_NO_VU_THREAD").empty()) {
         ps2::start_vu_thread();

@@ -1292,7 +1292,11 @@ void thread_tune(Who who) {
             std::fprintf(stderr, "[tune] the affinity mask %s could not be applied\n", mask.c_str());
         return;
     }
-    if (os::env("PS2_BIG_ONLY") == "0") return;
+    // Off by default (PS2_BIG_ONLY=1 turns it on): on the phone that reported the 11-to-7 fps regression the placement
+    // above cost frames, so it stays out of the way until it is measured faster there. The code is kept: it is the
+    // placement of the Android port this app came from (thread_affinity.cpp), and with PS2_CORES=1 the log says what it
+    // would take.
+    if (os::env("PS2_BIG_ONLY") != "1") return;
     const Cores &c = cores();
     if (c.big.empty() || c.all.size() < 4 && c.big.size() < 3) {
         if (who == Who::Emulation && !os::env("PS2_CORES").empty())
