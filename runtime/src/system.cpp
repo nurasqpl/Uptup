@@ -274,9 +274,14 @@ void report_progress() {
     static std::uint64_t last_interp = 0;
     const std::uint64_t interpreted = interp_instructions() - last_interp;
     last_interp = interp_instructions();
-    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %llu instructions interpreted, %s%s\n",
+    // The vector units are the other half of it: a program the build has no compiled version for is run by the
+    // interpreter of vu_micro.cpp, which is the slowest thing in the frame on this game.
+    static std::uint64_t last_vu_interp = 0;
+    const std::uint64_t vu_interpreted = vu::interpreted_calls() - last_vu_interp;
+    last_vu_interp = vu::interpreted_calls();
+    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %llu instructions interpreted, %llu vector programs interpreted, %s%s\n",
         static_cast<unsigned long long>(frames), seconds, static_cast<double>(frames) / seconds,
-        static_cast<unsigned long long>(interpreted),
+        static_cast<unsigned long long>(interpreted), static_cast<unsigned long long>(vu_interpreted),
         g_halted ? "stopped: " : "the game runs",
         g_halted ? g_halt_reason.c_str() : "");
     first = false;
