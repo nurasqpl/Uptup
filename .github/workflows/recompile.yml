@@ -50,7 +50,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write  # the APK release (Put the APK on the releases page)
   actions: read
 
 concurrency:
