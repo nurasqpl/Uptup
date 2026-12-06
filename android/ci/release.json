@@ -1,0 +1,5 @@
+{
+  "tag": "up-apk-11fps-bd3aaa5",
+  "apk_run_id": "47578333706",
+  "note": "The 11-fps build (commit bd3aaa5, 2026-12-05) - kept as the baseline. The internal resolution was read one step too high (fixed to 1.0x), the wait after vblank was cut to 40 ms, the core pin was given up where it could only hurt."
+}

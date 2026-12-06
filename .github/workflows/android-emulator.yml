@@ -7,7 +7,7 @@ name: android-emulator
 
 on:
   push:
-    branches: [arena/9e613e28-uptup]
+    branches: [arena/9e613e28-uptup, arena/698e74ac-uptup]
     paths:
       - '.github/workflows/android-emulator.yml'
       - 'android/ci/**'
@@ -25,6 +25,14 @@ on:
         description: 'Android version of the emulator (26, 30 or 35; 35 is needed for the arm64 translation)'
         required: false
         default: '35'
+      release_tag:
+        description: 'Also put the APK on the releases page under this tag (empty = do not release)'
+        required: false
+        default: ''
+      release_note:
+        description: 'What this build is (the release note when release_tag is set)'
+        required: false
+        default: ''
       drive_url:
         description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
         required: false
@@ -86,6 +94,39 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
           script: |
             APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=300 RENDERER="${{ inputs.renderer || 'vulkan' }}" bash android/ci/emulator-check.sh
+
+      # A build that is handed to a person, and an older one that is kept as a baseline, go on the releases page as
+      # well: an artifact needs a sign-in to download and expires, a release asset is a link that stays. What to release
+      # comes from the inputs, or from android/ci/release.json when this run was started by a push (a workflow's inputs
+      # are only offered on the default branch, so a push is how this branch can ask for one).
+      - name: Read the release request
+        id: want
+        run: |
+          set -uo pipefail
+          tag='${{ inputs.release_tag }}'
+          note='${{ inputs.release_note }}'
+          run='${{ inputs.apk_run_id }}'
+          if [ -z "$tag" ] && [ -f android/ci/release.json ]; then
+            tag=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('tag',''))")
+            note=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('note',''))")
+            run=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('apk_run_id',''))")
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          { echo "tag=$tag"; echo "note=$note"; echo "run=${run:-$APK_RUN}"; } >> "$GITHUB_ENV"
+
+      - name: Put the APK on the releases page
+        if: ${{ always() && steps.want.outputs.tag != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)
+          [ -n "$apk" ] || { echo "no APK to release"; exit 1; }
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag > /dev/null 2>&1 || true
+          gh release create "$tag" "$apk#ps2-up-$tag.apk" --repo "$GITHUB_REPOSITORY" \
+            --title "Up APK $tag" --notes "${note:-The APK of recompile run $run.}"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq '.url'
 
       - name: Keep the logcat
         if: always()
