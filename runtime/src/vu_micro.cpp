@@ -1421,8 +1421,20 @@ ProgramFn lookup(std::uint32_t address) {
             }
         }
         if (recorded.insert(key).second) {
-            std::filesystem::create_directories(dir);
-            std::ofstream(dir / name, std::ios::binary).write(reinterpret_cast<const char *>(g_vu1_code), 16384);
+            std::error_code made;
+            std::filesystem::create_directories(dir, made);
+            std::ofstream out(dir / name, std::ios::binary);
+            out.write(reinterpret_cast<const char *>(g_vu1_code), 16384);
+            out.close();
+            // The folder was named (setVectorProgramFolder, the app) and a program the build lacks was written into it:
+            // say so, or not. A seed file that was never written looks exactly like a build that never lacked it, and
+            // the log is the only place the difference shows.
+            static int told = 0;
+            if (told < 8) {
+                ++told;
+                std::fprintf(stderr, "[vu] wrote %s (%s)%s%s\n", name, dir.string().c_str(), out ? "" : " - THE FILE DID NOT OPEN",
+                             made ? " (the folder could not be made)" : "");
+            }
         }
     }
     return e.function;
