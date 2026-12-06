@@ -762,6 +762,9 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setVectorProgra
     std::filesystem::create_directories(dir + "/vu0", ec);
     ps2::os::set_env("PS2_VU_RECORD", dir + "/vu1");
     ps2::os::set_env("PS2_VU0_RECORD", dir + "/vu0");
+    // The count of the programs the build lacks, by key: the same keys the files above are named by, so the folder and
+    // the log agree. Only while recording - on a build with everything compiled in it is 0 and costs nothing.
+    ps2::os::set_env("PS2_VU_STATS", "1");
     logf("[vu] the vector programs this build lacks are recorded into %s", dir.c_str());
 }
 

@@ -1341,10 +1341,14 @@ void run_entry(int unit, std::uint32_t pc) {
     if (unit == 1) g_interpreted_calls.fetch_add(1, std::memory_order_relaxed);
     if (unit == 1 && !interpret_only) {
         // The programs the interpreter runs instead of compiled code: counted once per key, so the log says "one program
-        // is missing" and not "four thousand calls failed" - the two are very different problems.
-        const std::uint64_t key = g_entries[(pc & 16383u) >> 3].key;
+        // is missing" and not "four thousand calls failed" - the two are very different problems. The counting itself
+        // only happens when asked for (PS2_VU_STATS, which the Android app sets): it takes a lock and a set lookup, in
+        // the hottest loop of a port that is already at 8 frames a second for lack of compiled code, and it must never be
+        // the reason a compiled build is slower. The key is printed either way by the [vu] line of a build that lacks it.
+        static const bool count_keys = std::getenv("PS2_VU_STATS") || std::getenv("PS2_VU_UNKNOWN");
+        const std::uint64_t key = count_keys ? g_entries[(pc & 16383u) >> 3].key : 0;
         bool fresh = false;
-        {
+        if (count_keys) {
             std::lock_guard<std::mutex> lock(g_interpreted_mutex);
             fresh = g_interpreted_keys.insert(key).second;
         }
