@@ -57,6 +57,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unistd.h>  // access(), F_OK for the cores of the phone
 #include <vector>
 #endif
 
@@ -1191,9 +1192,12 @@ struct Cores {
 const Cores &cores() {
     static const Cores found = [] {
         Cores c;
-        std::error_code ec;
+        // access(), not std::filesystem::exists(): on Android an exists() that fails can throw despite the error_code,
+        // and the whole function then ends with no cores at all - which is exactly what the log showed on the emulator
+        // ("big 0 of 0"). access() is one syscall and cannot throw.
         int count = 0;
-        while (std::filesystem::exists("/sys/devices/system/cpu/cpu" + std::to_string(count), ec)) ++count;
+        while (access(("/sys/devices/system/cpu/cpu" + std::to_string(count)).c_str(), F_OK) == 0) ++count;
+        if (count == 0) count = static_cast<int>(std::thread::hardware_concurrency());
         if (count == 0) return c;
         // CPU implementer / CPU part per processor, from /proc/cpuinfo
         std::vector<std::pair<int, int>> types(static_cast<std::size_t>(count), {0, 0});
