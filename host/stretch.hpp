@@ -67,7 +67,12 @@ private:
 
 struct PipeConfig {
     bool stretch = true;          // false: the sound passes as it is and the device plays silence where it ran short (the old way)
-    double max_ratio = 5.0;       // slowest tempo is 1 / max_ratio; below it the queue runs dry like without stretching
+    // The slowest tempo is 1 / max_ratio, and the port this app came from (godhand-android-port, ps2_audio.cpp) stops
+    // at 0.5: cast to an integer below that, the sound is not stretched further, it is played as it comes and the
+    // excess is dropped with a fade. Its reason is the phone's, and this app has the same one - a game 5 times slower
+    // than real time stretched to a fifth of its speed is not sound anyone wants, and on a phone at 7 fps that is the
+    // tempo the pipe settles at. A short drop is the better of the two.
+    double max_ratio = 2.0;       // slowest tempo is 1 / max_ratio; below it the excess is dropped with a fade
     double target_ms = 60.0;      // the amount of waiting sound (game time) the controller steers to
     double pace_ms = 80.0;        // the emulation waits while more than this is waiting
     double pace_stretch_ms = 120.0;  // minimum recovery headroom; a long recent gap may require more

@@ -389,7 +389,17 @@ void SoundPipe::render(std::int16_t *out, std::size_t frames, double now, void (
             made = stretcher_.pull(out, frames, tempo);
             if (made < frames) {
                 if (made > 0) fade(out, made, false);
-                starved_ = true;
+                if (capped) {
+                    // The tempo is at its floor and the game is still slower than it: the port this app came from
+                    // drops the smallest excess it can and fades over it, instead of letting the queue run dry (its
+                    // "overflow drops only the minimum excess, with a fade"). What is left of the block is silence,
+                    // but the pipe goes on playing - the next block starts the sound again where the game made it,
+                    // which is what keeps the delay from growing without bound on a phone slower than real time.
+                    std::memset(out + made * 2, 0, (frames - made) * 4);
+                    starved_ = false;
+                } else {
+                    starved_ = true;
+                }
             }
         }
     }
