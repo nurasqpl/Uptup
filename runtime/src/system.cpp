@@ -268,8 +268,15 @@ void report_progress() {
         return;
     // The first line counts from the first frame, so it measures the run's start as well.
     const std::uint64_t frames = g_frames - (first ? 0 : last_frame);
-    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %s%s\n",
+    // How much of the game's code the build has (AOT) and how much the interpreter had to run instead. This is the number
+    // that says whether a build is a real port or a half-translated one: code the build does not have is interpreted,
+    // and the interpreter is several times slower than the generated C++.
+    static std::uint64_t last_interp = 0;
+    const std::uint64_t interpreted = interp_instructions() - last_interp;
+    last_interp = interp_instructions();
+    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %llu instructions interpreted, %s%s\n",
         static_cast<unsigned long long>(frames), seconds, static_cast<double>(frames) / seconds,
+        static_cast<unsigned long long>(interpreted),
         g_halted ? "stopped: " : "the game runs",
         g_halted ? g_halt_reason.c_str() : "");
     first = false;
