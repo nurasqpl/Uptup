@@ -422,6 +422,24 @@ jobs:
           retention-days: 14
           path: build/android-${{ env.GAME_NAME }}/ps2-${{ env.GAME_NAME }}.apk
 
+      # The APK as a release asset too, so it has a link that stays the same (a build artifact expires in 14 days and
+      # needs a GitHub sign-in to download). The tag carries the run id: two builds are never the same file, and the
+      # 11-fps build of 2026-12-06 stays where it is.
+      - name: Put the APK on the releases page
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          apk="build/android-$GAME_NAME/ps2-$GAME_NAME.apk"
+          tag="up-apk-${{ github.run_id }}"
+          gh release create "$tag" "$apk#ps2-$GAME_NAME-${{ github.run_id }}.apk" \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Up APK ${{ github.run_id }}" \
+            --notes "The Android build of run ${{ github.run_id }} (commit ${{ github.sha }}). Built by recompile.yml; the same file as the ps2-android-$GAME_NAME-${{ github.run_id }} artifact." \
+            || echo "the release was not made; the APK is still in the run's artifacts"
+
       - name: Upload the Windows runner
         if: ${{ always() && inputs.build_windows == true && hashFiles(format('build/win-{0}/ps2run.exe', env.GAME_NAME)) != '' }}
         uses: actions/upload-artifact@v7
