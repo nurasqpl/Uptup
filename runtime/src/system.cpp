@@ -280,9 +280,13 @@ void report_progress() {
     static std::uint64_t last_vu_interp = 0;
     const std::uint64_t vu_interpreted = vu::interpreted_calls() - last_vu_interp;
     last_vu_interp = vu::interpreted_calls();
-    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %llu instructions interpreted, %llu vector programs interpreted, %s%s\n",
+    // How many *different* vector programs that is: one program missing is a seed file away from being compiled in,
+    // four thousand calls a second of the same two programs is a different story, and the count must not be read as if
+    // it were the first.
+    std::fprintf(stderr, "[fps] %llu frames in %.1f s: %.1f frames a second, %llu instructions interpreted, %llu vector programs interpreted (%llu different), %s%s\n",
         static_cast<unsigned long long>(frames), seconds, static_cast<double>(frames) / seconds,
         static_cast<unsigned long long>(interpreted), static_cast<unsigned long long>(vu_interpreted),
+        static_cast<unsigned long long>(vu::interpreted_distinct()),
         g_halted ? "stopped: " : "the game runs",
         g_halted ? g_halt_reason.c_str() : "");
     first = false;
@@ -1521,6 +1525,7 @@ std::atomic<double> g_vu_idle_ms{0.0};
 
 double vu_thread_idle_ms() { return g_vu_idle_ms.load(); }
 std::uint64_t vu1_interpreted_calls() { return vu::interpreted_calls(); }
+std::uint64_t vu1_interpreted_distinct() { return vu::interpreted_distinct(); }
 
 void run_vu_thread() {
     gs::queue::role() = gs::queue::Role::Vu;

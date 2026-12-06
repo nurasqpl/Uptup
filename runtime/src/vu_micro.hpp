@@ -23,6 +23,8 @@ void vu0_vi_written(unsigned reg);
 void cancel_vu0_poll();
 Vu0Regs &regs(int unit);
 std::uint64_t interpreted_calls();
+// How many different programs the interpreter has run (once per key): the size of the AOT gap, in programs.
+std::uint64_t interpreted_distinct();
 // XGKICK packets that did not end within VU1's data memory (see gif::end_runaway_kick), and the end-of-run line of which program sent them.
 std::uint64_t runaway_kicks();
 void runaway_summary();

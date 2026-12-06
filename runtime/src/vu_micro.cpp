@@ -23,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -1102,8 +1103,15 @@ std::uint32_t entry() { return g_vu1_entry; }
 ProgramFn lookup(std::uint32_t address);
 
 std::atomic<std::uint64_t> g_interpreted_calls{0};
+// How many different programs the interpreter runs, and their keys - the number that says whether a build is missing a
+// few vector programs or all of them. The emulator (a build with every program compiled in) prints 0 of these; a phone
+// whose build lacks them prints thousands of calls a second, and this tells how many distinct pieces that is.
+std::atomic<std::uint64_t> g_interpreted_distinct{0};
+std::mutex g_interpreted_mutex;
+std::unordered_set<std::uint64_t> g_interpreted_keys;
 
 std::uint64_t interpreted_calls() { return g_interpreted_calls.load(std::memory_order_relaxed); }
+std::uint64_t interpreted_distinct() { return g_interpreted_distinct.load(std::memory_order_relaxed); }
 
 void check_jit(ProgramFn compiled, ProgramFn jit) {
     static std::uint64_t calls = 0, escapes = 0, mismatches = 0;
@@ -1331,7 +1339,23 @@ void run_entry(int unit, std::uint32_t pc) {
         }
     }
     if (unit == 1) g_interpreted_calls.fetch_add(1, std::memory_order_relaxed);
-    if (unit == 1 && !interpret_only && live::active()) live::note_call(g_entries[(pc & 16383u) >> 3].key);
+    if (unit == 1 && !interpret_only) {
+        // The programs the interpreter runs instead of compiled code: counted once per key, so the log says "one program
+        // is missing" and not "four thousand calls failed" - the two are very different problems.
+        const std::uint64_t key = g_entries[(pc & 16383u) >> 3].key;
+        bool fresh = false;
+        {
+            std::lock_guard<std::mutex> lock(g_interpreted_mutex);
+            fresh = g_interpreted_keys.insert(key).second;
+        }
+        if (fresh) {
+            const std::uint64_t count = g_interpreted_distinct.fetch_add(1, std::memory_order_relaxed) + 1;
+            // Up to twenty keys named in full (they are what a seed file is named by), then only the count.
+            if (count <= 20) std::fprintf(stderr, "[vu] a vector program the build lacks: %016llX at %04X (that is %llu so far)\n",
+                                           static_cast<unsigned long long>(key), pc & 16383u, static_cast<unsigned long long>(count));
+        }
+        if (live::active()) live::note_call(g_entries[(pc & 16383u) >> 3].key);
+    }
     if (count && unit == 1) {
         ++misses[pc];
         if (++interpreted % 5000 == 0) {

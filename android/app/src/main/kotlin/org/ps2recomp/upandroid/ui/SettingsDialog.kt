@@ -82,7 +82,7 @@ class SettingsDialog(
             letterSpacing = 0.14f
         }
         val portCredit = TextView(context).apply {
-            text = "v2.3 • OWAISSSEEEE"
+            text = "v2.3 • base64E"
             textSize = 8.5f
             setTextColor(0xFFD4AF37.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD

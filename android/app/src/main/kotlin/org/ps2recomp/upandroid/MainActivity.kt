@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity() {
                         binding.godHandTitleLogo.visibility = View.VISIBLE
                         binding.godHandTitleText.visibility = View.GONE
                         binding.godHandSubtitleText.visibility = View.VISIBLE
-                        binding.godHandSubtitleText.text = "PORT BY OWAISSSEEEE • PS2 STATIC RECOMPILATION"
+                        binding.godHandSubtitleText.text = "PORT BY BASE64E • PS2 STATIC RECOMPILATION"
                         logoLoaded = true
                     }
                 }
