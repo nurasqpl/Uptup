@@ -1351,7 +1351,7 @@ void thread_tune(Who who) {
         if (who == Who::Emulation) {
             CPU_SET(c.big[0], &set);
             chosen = 1;
-        } else if (who == Who::Vector) {
+        } else if (who == Who::Vu) {
             CPU_SET(c.big[1], &set);
             chosen = 1;
         } else {
