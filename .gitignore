@@ -25,6 +25,7 @@ __pycache__/
 # Disc images and anything taken from a game never go into this repo.
 /isos/
 *.bin
+!seeds/**/*.bin
 *.cue
 *.img
 *.elf
