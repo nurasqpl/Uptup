@@ -1306,10 +1306,13 @@ void thread_tune(Who who) {
             std::fprintf(stderr, "[tune] the affinity mask %s could not be applied\n", mask.c_str());
         return;
     }
-    // Off by default (PS2_BIG_ONLY=1 turns it on): on the phone that reported the 11-to-7 fps regression the placement
-    // above cost frames, so it stays out of the way until it is measured faster there. The code is kept: it is the
-    // placement of the Android port this app came from (thread_affinity.cpp), and with PS2_CORES=1 the log says what it
-    // would take.
+    // PCSX2 / AetherSX2 approach: the phone's cores are sorted fastest-first, and the three heavy threads are pinned
+    // to the fastest cores in the order the frame rate follows - the emulation (which runs the game and its VU0 calls),
+    // the vector units (VU1), then the window (the GS). Without this the scheduler migrates the threads across all
+    // cores including the slow ones, and the [cores] line shows it: the emulation on the two fast cores, the other two
+    // spread over every core. Pinning is on by default; PS2_BIG_ONLY=0 turns it off (PS2_CORES=1 still prints the
+    // diagnosis). PCSX2's own docs name the same order (EE > VU > GS) for the same reason: the EE is the longest
+    // thread and the one the frame rate follows.
     const Cores &c = cores();
     if (who == Who::Emulation && !os::env("PS2_CORES").empty()) {
         // The phone's cores as the runtime sees them (tier 1 = the fastest kind; /proc/cpuinfo decides, not the clock):
@@ -1320,7 +1323,7 @@ void thread_tune(Who who) {
         std::fprintf(stderr, "[tune] the phone's cores (id(tier,khz)):%s; big %zu of %zu; the emulation runs on core %d\n", text.c_str(), c.big.size(),
                      c.all.size(), sched_getcpu());
     }
-    if (os::env("PS2_BIG_ONLY") != "1") return;
+    if (os::env("PS2_BIG_ONLY") == "0") return;
     if (c.big.empty() || c.all.size() < 4 && c.big.size() < 3) {
         if (who == Who::Emulation && !os::env("PS2_CORES").empty())
             std::fprintf(stderr, "[tune] the phone's cores cannot be told apart (%zu big): the scheduler places the threads\n",
@@ -1348,6 +1351,13 @@ void thread_tune(Who who) {
         }
     }
     const int applied = sched_setaffinity(0, sizeof set, &set);
+    static const char *const kNames[3] = {"emulation", "vector units", "window"};
+    if (applied == 0 && !os::env("PS2_CORES").empty()) {
+        std::string text;
+        for (const FastCore &core : c.all)
+            text += " " + std::to_string(core.id) + "(" + std::to_string(core.tier) + (core.khz ? "," + std::to_string(core.khz) : "") + ")";
+        std::fprintf(stderr, "[tune] %s pinned to %d core(s); cores (tier):%s\n", kNames[static_cast<int>(who)], chosen, text.c_str());
+    }
     if (who == Who::Emulation) {
         // Below the default: the emulation should not lose its core to the app's own UI. Android refuses a negative nice
         // to an unprivileged app, so this usually lands at the default and is silently ignored - which the log says.
@@ -1356,9 +1366,8 @@ void thread_tune(Who who) {
             std::string text;
             for (const FastCore &core : c.all)
                 text += " " + std::to_string(core.id) + "(" + std::to_string(core.tier) + (core.khz ? "," + std::to_string(core.khz) : "") + ")";
-            std::fprintf(stderr, "[tune] %s on %d core(s); cores (tier):%s; nice %d (%s)\n",
-                         applied == 0 ? "the emulation is pinned" : "the cores could not be pinned", chosen,
-                         text.c_str(), -10, prio == 0 ? "refused, as always for an app" : "set");
+            std::fprintf(stderr, "[tune] emulation nice %d (%s); cores (tier):%s\n",
+                         -10, prio == 0 ? "refused, as always for an app" : "set", text.c_str());
         }
     }
 #endif
