@@ -526,12 +526,18 @@ Pcsx2Config::GSOptions::GSOptions()
 
 	ManualUserHacks = false;
 	UserHacks_AlignSpriteX = false;
-	UserHacks_AutoFlush = GSHWAutoFlushLevel::Disabled;
+	// AutoFlush: when Disabled on the hardware renderer, HandleAutoFlush() is never
+	// invoked, so draws that write to a texture which is also read as a source
+	// (render-to-texture) keep serving stale data from the texture cache. That
+	// surfaces as intermittent texture flicker on textured scenes.
+	UserHacks_AutoFlush = GSHWAutoFlushLevel::Enabled;
 	UserHacks_Limit24BitDepth = GSLimit24BitDepth::Disabled;
 	UserHacks_CPUFBConversion = false;
 	UserHacks_ReadTCOnClose = false;
 	UserHacks_DisableDepthSupport = false;
-	UserHacks_DisablePartialInvalidation = false;
+	// Disable partial invalidation: keep texture-cache entries whole instead of
+	// invalidating them piece-by-piece, which can leave stale entries behind.
+	UserHacks_DisablePartialInvalidation = true;
 	UserHacks_DisableSafeFeatures = false;
 	UserHacks_DisableRenderFixes = false;
 	UserHacks_MergePPSprite = false;
