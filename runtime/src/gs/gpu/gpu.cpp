@@ -2980,8 +2980,10 @@ void flush_batch() {
         job->param = param;
         job->command = static_cast<std::uint32_t>(g_commands.size() - 1);
     }
-    mark_rendered(pages(b.fbp, b.fbw, b.fpsm, b.minx, b.miny, b.maxx, b.maxy));
-    if (b.zwrite) mark_rendered(pages(b.zbp, b.fbw, b.zpsm, b.minx, b.miny, b.maxx, b.maxy));
+    // g_rendered tracks pages whose bytes the GPU already holds (texture uploads and copies). The raster
+    // batch's framebuffer and z-buffer writes go to display/depth surfaces, not to texture pages, so they
+    // must not be marked: a later texture landing in a page a draw touched would otherwise skip its decode
+    // and sample the framebuffer's bytes (white or stale).
     if (g_dec_on) {  // the decode cache: this batch's decodes saw memory as it was, its draws are writers
         stamp_pages(pages(b.fbp, b.fbw, b.fpsm, b.minx, b.miny, b.maxx, b.maxy), true);
         if (b.zwrite) stamp_pages(pages(b.zbp, b.fbw, b.zpsm, b.minx, b.miny, b.maxx, b.maxy), true);
