@@ -1340,14 +1340,24 @@ void thread_tune(Who who) {
         pin(set, c.big);
         chosen = static_cast<int>(c.big.size());
     } else {
-        // Two big cores: the emulation alone on the faster one, the vector units and the picture on the second. The
-        // emulation is the longest-running thread of the three and the one the frame rate follows.
+        // Two big cores: the emulation alone on the faster one, the vector units on the second, and the picture left
+        // unpinned. The emulation is the longest-running thread of the three and the one the frame rate follows; the
+        // vector units (VU1) are next. The picture (GS) is the lightest thread of the three - on the phone it sampled
+        // 7-24% of the cores - so on a two-big-core device it must NOT take the second big core: pinning both the
+        // vector units and the picture to the same core makes them fight for it (both show 100% on one core, the frame
+        // rate jitters, and the audio - which is paced by frame production - falls behind). PCSX2's EE > VU > GS order
+        // says the same thing: the GS is last, and when there are not enough fast cores for all three threads the GS
+        // stays off the fast cores.
         if (who == Who::Emulation) {
             CPU_SET(c.big[0], &set);
             chosen = 1;
-        } else {
+        } else if (who == Who::Vector) {
             CPU_SET(c.big[1], &set);
             chosen = 1;
+        } else {
+            if (!os::env("PS2_CORES").empty())
+                std::fprintf(stderr, "[tune] window left unpinned (the light thread of the three; the two big cores are taken)\n");
+            return; // window: leave it where the scheduler puts it (the light thread of the three)
         }
     }
     const int applied = sched_setaffinity(0, sizeof set, &set);
