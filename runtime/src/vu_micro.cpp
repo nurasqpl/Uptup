@@ -1,5 +1,6 @@
 #include "vu_micro.hpp"
 
+#include "load_stats.hpp"
 #include "gs/gif.hpp"
 #include "gs/queue.hpp"
 #include "vif.hpp"
@@ -1558,6 +1559,7 @@ void vu0_vi_written(unsigned reg) {
 
 void run(int n, std::uint32_t address) {
     if (n == 0) {
+        const cost::Timer vu0_time(cost::kVu0Run);
         if (vu0_polling()) return;
         static const bool report = [] {
             if (std::getenv("PS2_VU0_STATS") || std::getenv("PS2_VU0_VERIFY")) std::atexit([] {

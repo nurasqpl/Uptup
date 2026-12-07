@@ -1,14 +1,15 @@
 #pragma once
-// PS2_IOP_LOAD=1 (porting work): how much real time the emulation thread spends in each part of the sound side of the console
-// (the IOP processor and its modules, the sound chip, the disc), printed every 100 frames by report() in system.cpp. Nothing is
-// timed and nothing is printed when the variable is not set; the checks cost one load of a bool.
+// PS2_IOP_LOAD=1 (porting work): how much real time the emulation thread spends in each part of the console
+// (the EE and its vector-unit calls, the IOP processor and its modules, the sound chip, the disc, the kernel),
+// printed every 100 frames by report() in system.cpp. Nothing is timed and nothing is printed when the
+// variable is not set; the checks cost one load of a bool.
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 
 namespace ps2::cost {
 
-enum Part { kSync, kIopRun, kIopExec, kIopJobs, kSpuTick, kSifPump, kDisc, kParts };
+enum Part { kSync, kIopRun, kIopExec, kIopJobs, kSpuTick, kSifPump, kDisc, kEeRun, kVu0Run, kKernel, kParts };
 
 // read on first use, not when the program loads, so switches.txt can set it
 inline bool on() {

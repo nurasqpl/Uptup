@@ -765,6 +765,10 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setVectorProgra
     // The count of the programs the build lacks, by key: the same keys the files above are named by, so the folder and
     // the log agree. Only while recording - on a build with everything compiled in it is 0 and costs nothing.
     ps2::os::set_env("PS2_VU_STATS", "1");
+    // PS2_IOP_LOAD=1: the [load] line every 100 frames, the real time per frame the emulation thread spent in
+    // each part (EE, VU0, kernel, IOP, SPU2, disc). One bool check per timer; the line is the first thing to
+    // read when a frame is slow.
+    ps2::os::set_env("PS2_IOP_LOAD", "1");
     logf("[vu] the vector programs this build lacks are recorded into %s", dir.c_str());
 }
 

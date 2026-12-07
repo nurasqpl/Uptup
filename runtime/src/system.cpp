@@ -336,7 +336,7 @@ void track_words() {
     }
 }
 
-// PS2_IOP_LOAD=1: every 100 frames, the real time per frame the emulation thread spent on the IOP side (see load_stats.hpp)
+// PS2_IOP_LOAD=1: every 100 frames, the real time per frame the emulation thread spent in each part (see load_stats.hpp)
 void report_load() {
     if (!cost::on() || g_frames % 100 != 0) return;
     static std::uint64_t last_ns[cost::kParts] = {}, last_count[cost::kParts] = {}, last_cycles = 0, last_bytes = 0, last_frame = 0;
@@ -345,8 +345,9 @@ void report_load() {
     auto ms = [&](int p) { return static_cast<double>(cost::g_ns[p] - last_ns[p]) / 1e6 / frames; };
     auto calls = [&](int p) { return static_cast<double>(cost::g_count[p] - last_count[p]) / frames; };
     std::fprintf(stderr,
-                 "[load] frames %llu-%llu, ms per frame: sync_iop %.2f (%.0f calls) = iop run %.2f [interpreter %.2f for %.0f k cycles, jobs %.2f of which sound chip %.2f (%.0f ticks)] + sif pump %.2f; disc %.3f (%.2f reads, %.1f KB)\n",
-                 static_cast<unsigned long long>(last_frame), static_cast<unsigned long long>(g_frames), ms(cost::kSync), calls(cost::kSync), ms(cost::kIopRun), ms(cost::kIopExec),
+                 "[load] frames %llu-%llu, ms per frame: ee %.2f (%.0f calls) [vu0 %.2f] kernel %.2f; sync_iop %.2f (%.0f calls) = iop run %.2f [interpreter %.2f for %.0f k cycles, jobs %.2f of which sound chip %.2f (%.0f ticks)] + sif pump %.2f; disc %.3f (%.2f reads, %.1f KB)\n",
+                 static_cast<unsigned long long>(last_frame), static_cast<unsigned long long>(g_frames), ms(cost::kEeRun), calls(cost::kEeRun), ms(cost::kVu0Run), ms(cost::kKernel),
+                 ms(cost::kSync), calls(cost::kSync), ms(cost::kIopRun), ms(cost::kIopExec),
                  static_cast<double>(cost::g_exec_cycles - last_cycles) / 1000.0 / frames, ms(cost::kIopJobs), ms(cost::kSpuTick), calls(cost::kSpuTick), ms(cost::kSifPump), ms(cost::kDisc),
                  calls(cost::kDisc), static_cast<double>(cost::g_disc_bytes - last_bytes) / 1024.0 / frames);
     for (int p = 0; p < cost::kParts; ++p) {
@@ -1448,14 +1449,20 @@ int run() {
         }
         c.pc &= ~kUnwind;
         run_due_events();
-        kernel::service(c);
+        {
+            const cost::Timer kernel_time(cost::kKernel);
+            kernel::service(c);
+        }
         if (g_halted) break;
         if (c.pc == kIdle) {
             idle(c);
             continue;
         }
         if (c.budget <= 0) refill(c);
-        dispatch(c, 0, 0);
+        {
+            const cost::Timer ee_time(cost::kEeRun);
+            dispatch(c, 0, 0);
+        }
     }
     quick::finish();  // a quick save or a report that is still being written to the disk
     kernel::dump();
