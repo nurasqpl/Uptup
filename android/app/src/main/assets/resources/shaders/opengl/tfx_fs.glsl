@@ -830,8 +830,10 @@ vec4 tfx(vec4 T, vec4 C)
 #endif
 
 #if (PS_TFX == 0) || (PS_TFX == 2) || (PS_TFX == 3)
-	// Clamp only when it is useful
-	C_out = min(C_out, 255.0f);
+	// Clamp only when it is useful. Clamp both ends: min() alone leaves
+	// negative values (which FxT can produce) unclamped, and on Mali they
+	// surface as white textures in the 8-bit framebuffer.
+	C_out = clamp(C_out, vec4(0.0f), vec4(255.0f));
 #endif
 
 	return C_out;
