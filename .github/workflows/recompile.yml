@@ -266,7 +266,7 @@ jobs:
           set -uo pipefail
           game="games/$GAME_NAME"
           if [ -f "$game/report-port.log" ]; then
-            grep -aE '^round [0-9]+:|vector programs recorded' "$game/report-port.log" | tail -30 | while IFS= read -r l; do
+            grep -aE '^[[:space:]]*round [0-9]+:|vector programs recorded' "$game/report-port.log" | tail -30 | while IFS= read -r l; do
               echo "::notice title=Port::$l"
             done
           fi
@@ -278,7 +278,7 @@ jobs:
           {
             echo "### Exploring rounds and recorded vector programs"
             echo '```'
-            grep -aE '^round [0-9]+:' "$game/report-port.log" 2>/dev/null | tail -20
+            grep -aE '^[[:space:]]*round [0-9]+:' "$game/report-port.log" 2>/dev/null | tail -20
             for unit in vu0 vu1; do
               echo "$unit: $(find "$game/$unit" -maxdepth 1 -name '*.bin' 2>/dev/null | wc -l) programs recorded"
             done
