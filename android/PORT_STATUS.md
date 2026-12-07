@@ -245,3 +245,33 @@ Not checked yet:
 
 Зато переносится и приносит: измерение скорости игры по звуку (0.5-секундные окна, сглаживание 0.6/0.4) и пины
 ядер по типу из `/proc/cpuinfo`, с проверкой `sched_getcpu` каждые 3 секунды в логе `[cores]`.
+
+## 2026-12-07: белые текстуры — причина и фикс (устранено, проверено на телефоне)
+
+Меню рисовалось с белыми текстурами (Mali-G57). Причина — в shader TEV, не в кэше. `tfx()` клампил `C_out`
+только `min(C_out, 255.0f)`: отрицательные значения `FxT` на Mali давали белый цвет. Исправлено `clamp(C_out,
+vec4(0.0f), vec4(255.0f))` в `assets/resources/shaders/vulkan/tfx.glsl:1355` и `assets/resources/shaders/opengl/tfx_fs.glsl:836`
+(commit `39cf142`). Проверка на телефоне (Mali-G57): ~60 fps, tempo 1.00, 0 падений, баг пропал.
+
+## 2026-12-07 (2): мерцание текстур в game scene — причина и фикс (в проверке)
+
+В тяжёлой игровой сцене fps 27–33, audio tempo 0.35–0.59, оба big-core 100% — это нормально для CPU-bound сцены
+(критерий 60 fps держится только на лёгком меню). Но текстуры мерцают/исчезают — это не белые текстуры, это потеря
+**данных** текстур, отдельная проблема.
+
+Причина найдена по коду, не догадкой:
+- `GSState::IsAutoFlushEnabled()` (`GSState.cpp:26`) возвращает `UserHacks_AutoFlush != Disabled`. При текущем значении
+  `Disabled` условие `if (auto_flush && ...)` (`GSState.cpp:5872`) **никогда не выполняется** → `HandleAutoFlush()`
+  никогда не вызывается.
+- `HandleAutoFlush()` — механизм, который сбрасывает/инвалидирует текстурный кэш, когда рисуем в текстуру, которую
+  как источник ещё читаем (render-to-texture). Без него кэш отдаёт старые данные → мерцание.
+- Второй фактор: `UserHacks_DisablePartialInvalidation = false` — частичная инвалидация оставляет разрозненные старые записи.
+
+Фикс (commit `573e773`, `pcsx2gs/glue/host_glue.cpp`, конструктор `GSOptions`):
+- `UserHacks_AutoFlush`: `Disabled` → `Enabled` — включает `HandleAutoFlush()`.
+- `UserHacks_DisablePartialInvalidation`: `false` → `true` — кэш инвалидируётся целиком.
+
+Скомплировано (enum `GSHWAutoFlushLevel::Enabled` и оба поля существуют в `Config.h`). Отправлено в ветку.
+**Не проверено на телефоне** — нужен пересобор APK и тест в game scene. Если мерцание останется, следующая гипотеза:
+bridge-статический `ring[0x4000]` в `gs_bridge.cpp::gif()` (path-1 → `Transfer<0>`), если hardware Transfer асинхронный
+(queued на MTGS), — ring перезаписывается посреди transfer.
