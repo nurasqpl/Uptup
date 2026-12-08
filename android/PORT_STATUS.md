@@ -308,3 +308,14 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   несколькими раз меньше памятью). Пересборка идёт.
 - **Не проверено на телефоне** — нужен пересобор APK и тест fps/tempo в game scene. Если регресирет визуал
   (вспышка/белые текстуры) — отделить LTO от GPU-пути, см. ниже.
+
+### Изменения workflow и изоляция LTO (после run #109)
+
+- **`-flto` → `-fthin-lto`, изоляция на APK:** глобальный `-fthin-lto` ломал eerecomp (трансlator) и
+  Linux-раннер exploration — exploration 产generated-код за 6 сек, `completed=False`, APK skipped. Теперь thin LTO
+  только на `ps2game` (AOT-код, compile) и `up_android` (APK, compile+link); eerecomp и exploration-раннер без LTO
+  (как рабочий run #108).
+- **workflow `recompile.yml`:** (a) шаг «Show the exploring rounds» — pipelines `grep|tail`/`find|head` защищены
+  `|| true` (при restored-state файлов нет, `set -e`+`pipefail` падал); (b) убран сломанный pass-through `--fresh`
+  в port.sh (port.sh не знает этого флага → exit 2). `fresh=true` теперь только пропускает restore-шаги.
+- **Run #113** (fresh, thin LTO+GPU): провал, потому что глобальный LTO ломал exploration. После изоляции — пересборка.
