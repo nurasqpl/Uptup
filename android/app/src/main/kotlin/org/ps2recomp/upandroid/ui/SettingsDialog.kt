@@ -47,13 +47,13 @@ class SettingsDialog(
 
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window?.setBackgroundDrawable(ColorDrawable(0xFF09090B.toInt()))
+        window?.setBackgroundDrawable(ColorDrawable(0xFF1B3A5C.toInt()))
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
         // Root Edge-to-Edge Fullscreen Console Split-View Layout
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(0xFF09090B.toInt())
+            setBackgroundColor(0xFF1B3A5C.toInt())
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -65,7 +65,7 @@ class SettingsDialog(
         // ==========================================
         val sidebar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0D0E13.toInt())
+            setBackgroundColor(0xFF1B3A5C.toInt())
             setPadding(12.dpToPx(), 16.dpToPx(), 12.dpToPx(), 14.dpToPx())
         }
 
@@ -77,21 +77,21 @@ class SettingsDialog(
         val appTitle = TextView(context).apply {
             text = if (isMidGame) "PAUSE" else "UP"
             textSize = 15f
-            setTextColor(0xFFF8FAFC.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             letterSpacing = 0.14f
         }
         val portCredit = TextView(context).apply {
             text = "v2.3 • base64E"
             textSize = 8.5f
-            setTextColor(0xFFD4AF37.toInt())
+            setTextColor(0xFFFFC857.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             letterSpacing = 0.12f
         }
         val appSub = TextView(context).apply {
             text = "SYSTEM SETTINGS"
             textSize = 8.5f
-            setTextColor(0xFF64748B.toInt())
+            setTextColor(0xFF4A6A8C.toInt())
             letterSpacing = 0.14f
             typeface = android.graphics.Typeface.MONOSPACE
         }
@@ -143,7 +143,7 @@ class SettingsDialog(
 
         // Hairline vertical divider separating sidebar & content
         val sideDivider = View(context).apply {
-            setBackgroundColor(0xFF1F222D.toInt())
+            setBackgroundColor(0xFF2A4A6E.toInt())
         }
         root.addView(sideDivider, LinearLayout.LayoutParams(
             1.dpToPx(), LinearLayout.LayoutParams.MATCH_PARENT
@@ -154,7 +154,7 @@ class SettingsDialog(
         // ==========================================
         val rightPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF09090B.toInt())
+            setBackgroundColor(0xFF1B3A5C.toInt())
             setPadding(22.dpToPx(), 16.dpToPx(), 22.dpToPx(), 14.dpToPx())
         }
 
@@ -175,14 +175,14 @@ class SettingsDialog(
         tabTitleTv = TextView(context).apply {
             text = "GRAPHICS"
             textSize = 14f
-            setTextColor(0xFFF8FAFC.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             letterSpacing = 0.08f
         }
         tabSubtitleTv = TextView(context).apply {
             text = "Configure renderer, resolution, aspect ratio and framerate"
             textSize = 10.5f
-            setTextColor(0xFF94A3B8.toInt())
+            setTextColor(0xFF4A6A8C.toInt())
         }
         titleContainer.addView(tabTitleTv)
         titleContainer.addView(tabSubtitleTv)
@@ -190,11 +190,11 @@ class SettingsDialog(
         val btnCloseCross = TextView(context).apply {
             text = "✕"
             textSize = 15f
-            setTextColor(0xFFE2E8F0.toInt())
+            setTextColor(0xFFD6F0FF.toInt())
             gravity = Gravity.CENTER
             val bg = GradientDrawable().apply {
-                setColor(0xFF15161D.toInt())
-                setStroke(1.dpToPx(), 0xFF2A2D39.toInt())
+                setColor(0xFF2A4A6E.toInt())
+                setStroke(1.dpToPx(), 0xFFBFE0F5.toInt())
                 cornerRadius = 16f.dpToPx()
             }
             background = bg
@@ -216,7 +216,7 @@ class SettingsDialog(
         ))
 
         val divider = View(context).apply {
-            setBackgroundColor(0xFF1F222D.toInt())
+            setBackgroundColor(0xFF2A4A6E.toInt())
         }
         headerLayout.addView(divider, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 1.dpToPx()
@@ -294,16 +294,16 @@ class SettingsDialog(
             val b = tabButtons[i]
             if (i == activeTab) {
                 val activeBg = GradientDrawable().apply {
-                    setColor(0xFF1A1214.toInt())
-                    setStroke(1.dpToPx(), 0xFFD4AF37.toInt())
+                    setColor(0xFF2A4A6E.toInt())
+                    setStroke(1.dpToPx(), 0xFFFFC857.toInt())
                     cornerRadius = 6f.dpToPx()
                 }
                 b.background = activeBg
-                b.setTextColor(0xFFD4AF37.toInt())
+                b.setTextColor(0xFFFFC857.toInt())
                 b.typeface = android.graphics.Typeface.DEFAULT_BOLD
             } else {
                 b.setBackgroundColor(Color.TRANSPARENT)
-                b.setTextColor(0xFF94A3B8.toInt())
+                b.setTextColor(0xFF4A6A8C.toInt())
                 b.typeface = android.graphics.Typeface.DEFAULT
             }
         }
@@ -558,7 +558,7 @@ class SettingsDialog(
                 text = "✏ REPOSITION ON-SCREEN BUTTONS"
                 textSize = 12f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(0xFFFDE047.toInt())
+                setTextColor(0xFFFFC857.toInt())
                 setBackgroundResource(R.drawable.btn_god_hand_primary)
                 setOnClickListener {
                     dismiss()
@@ -693,12 +693,12 @@ class SettingsDialog(
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 val isSelected = (slot == activeSlot)
                 val bg = GradientDrawable().apply {
-                    setColor(if (isSelected) 0xFF4D331E.toInt() else 0xFF2A1C12.toInt())
-                    setStroke(if (isSelected) 2.dpToPx() else 1.dpToPx(), if (isSelected) 0xFFF59E0B.toInt() else 0xFF472F1D.toInt())
+                    setColor(if (isSelected) 0xFF2A4A6E.toInt() else 0xFF2A4A6E.toInt())
+                    setStroke(if (isSelected) 2.dpToPx() else 1.dpToPx(), if (isSelected) 0xFFFF8A3D.toInt() else 0xFFBFE0F5.toInt())
                     cornerRadius = 6f.dpToPx()
                 }
                 background = bg
-                setTextColor(if (isSelected) 0xFFF59E0B.toInt() else 0xFFA89682.toInt())
+                setTextColor(if (isSelected) 0xFFFF8A3D.toInt() else 0xFF8FA8C0.toInt())
                 setOnClickListener {
                     settings.activeSaveStateSlot = slot
                     buildTabContent()
@@ -721,7 +721,7 @@ class SettingsDialog(
             text = if (!slotInfoRaw.isNullOrEmpty()) "✔ SLOT $activeSlot: ACTIVE SAVE STATE" else "⚪ SLOT $activeSlot: EMPTY"
             textSize = 12.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(if (!slotInfoRaw.isNullOrEmpty()) 0xFF4ADE80.toInt() else 0xFFA89682.toInt())
+            setTextColor(if (!slotInfoRaw.isNullOrEmpty()) 0xFF52B572.toInt() else 0xFF8FA8C0.toInt())
         }
         val tvStateDetails = TextView(context).apply {
             if (!slotInfoRaw.isNullOrEmpty()) {
@@ -735,7 +735,7 @@ class SettingsDialog(
                 text = "No save state stored in Slot $activeSlot.\nUse 'SAVE TO SLOT $activeSlot' or press Select + L1 in-game."
             }
             textSize = 11f
-            setTextColor(0xFFCBD5E1.toInt())
+            setTextColor(0xFF7FA8C7.toInt())
             setPadding(0, 4.dpToPx(), 0, 0)
         }
         stateCard.addView(tvStateTitle)
@@ -769,7 +769,7 @@ class SettingsDialog(
             textSize = 11.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setBackgroundResource(R.drawable.btn_god_hand_secondary)
-            setTextColor(0xFFFDE047.toInt())
+            setTextColor(0xFFFFC857.toInt())
             isEnabled = !slotInfoRaw.isNullOrEmpty()
             alpha = if (isEnabled) 1.0f else 0.45f
             setOnClickListener {
@@ -793,7 +793,7 @@ class SettingsDialog(
             text = if (saveInfo != null) "✔ ACTIVE SAVE DETECTED" else "⚠ NO SAVE DATA FOUND YET"
             textSize = 13f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(if (saveInfo != null) 0xFF4ADE80.toInt() else 0xFFF59E0B.toInt())
+            setTextColor(if (saveInfo != null) 0xFF52B572.toInt() else 0xFFFF8A3D.toInt())
         }
         val tvDetails = TextView(context).apply {
             text = if (saveInfo != null) {
@@ -805,7 +805,7 @@ class SettingsDialog(
                 "No Up save detected (Mcd001.ps2).\nSave at any in-game save prompt (Memory Card Slot 1)."
             }
             textSize = 11f
-            setTextColor(0xFFCBD5E1.toInt())
+            setTextColor(0xFF7FA8C7.toInt())
             setPadding(0, 4.dpToPx(), 0, 0)
         }
         statusCard.addView(tvStatus)
@@ -843,7 +843,7 @@ class SettingsDialog(
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setBackgroundResource(R.drawable.btn_god_hand_secondary)
-            setTextColor(0xFFFDE047.toInt())
+            setTextColor(0xFFFFC857.toInt())
             setOnClickListener {
                 if (onImportSaveRequested != null) {
                     onImportSaveRequested.invoke()
@@ -863,7 +863,7 @@ class SettingsDialog(
             val emptyTv = TextView(context).apply {
                 text = "No backup archives created yet.\nTap 'EXPORT SAVE' above to create an instant backup snapshot."
                 textSize = 11f
-                setTextColor(0xFF94A3B8.toInt())
+                setTextColor(0xFF4A6A8C.toInt())
                 setPadding(0, 4.dpToPx(), 0, 8.dpToPx())
             }
             contentContainer.addView(emptyTv)
@@ -882,14 +882,14 @@ class SettingsDialog(
                     text = bk.name
                     textSize = 11.5f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setTextColor(0xFFF8FAFC.toInt())
+                    setTextColor(0xFFFFFFFF.toInt())
                 }
                 val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(bk.lastModified()))
                 val sizeStr = "${bk.length() / 1024} KB"
                 val subTv = TextView(context).apply {
                     text = "$dateStr • $sizeStr"
                     textSize = 10f
-                    setTextColor(0xFF94A3B8.toInt())
+                    setTextColor(0xFF4A6A8C.toInt())
                 }
                 infoCol.addView(nameTv)
                 infoCol.addView(subTv)
@@ -898,7 +898,7 @@ class SettingsDialog(
                     text = "RESTORE"
                     textSize = 10.5f
                     setBackgroundResource(R.drawable.btn_god_hand_secondary)
-                    setTextColor(0xFFF59E0B.toInt())
+                    setTextColor(0xFFFF8A3D.toInt())
                     setOnClickListener {
                         val (ok, msg) = SaveManager.restoreBackup(context, bk)
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -910,7 +910,7 @@ class SettingsDialog(
                     text = "SHARE"
                     textSize = 10.5f
                     setBackgroundResource(R.drawable.btn_god_hand_secondary)
-                    setTextColor(0xFFCBD5E1.toInt())
+                    setTextColor(0xFF7FA8C7.toInt())
                     setOnClickListener {
                         SaveManager.shareSaveZip(context, bk)
                     }
@@ -945,10 +945,10 @@ class SettingsDialog(
         }
 
         val logView = TextView(context).apply {
-            setTextColor(0xFFA89682.toInt())
+            setTextColor(0xFF8FA8C0.toInt())
             textSize = 9.5f
             typeface = android.graphics.Typeface.MONOSPACE
-            setBackgroundColor(0xFF100A06.toInt())
+            setBackgroundColor(0xFF1B3A5C.toInt())
             setPadding(12.dpToPx(), 12.dpToPx(), 12.dpToPx(), 12.dpToPx())
         }
 
@@ -970,7 +970,7 @@ class SettingsDialog(
             text = "🔄 REFRESH"
             textSize = 10.5f
             setBackgroundResource(R.drawable.btn_god_hand_secondary)
-            setTextColor(0xFFFDE047.toInt())
+            setTextColor(0xFFFFC857.toInt())
             setOnClickListener { fetchSessionLogs() }
         }
         val btnCopy = Button(context).apply {
@@ -988,7 +988,7 @@ class SettingsDialog(
             text = "🗑 CLEAR"
             textSize = 10.5f
             setBackgroundResource(R.drawable.btn_god_hand_secondary)
-            setTextColor(0xFFCBD5E1.toInt())
+            setTextColor(0xFF7FA8C7.toInt())
             setOnClickListener {
                 NativeBridge.clearSessionSpikeLog()
                 logView.text = "[SESSION SPIKE LOG CLEARED]"
@@ -1085,7 +1085,7 @@ class SettingsDialog(
         }
         val tv = TextView(context).apply {
             text = label
-            setTextColor(if (enabled) 0xFFF1F5F9.toInt() else 0xFF64748B.toInt())
+            setTextColor(if (enabled) 0xFFF1F5F9.toInt() else 0xFF4A6A8C.toInt())
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
@@ -1137,7 +1137,7 @@ class SettingsDialog(
         }
         val tvSub = TextView(context).apply {
             text = subtitle
-            setTextColor(0xFF94A3B8.toInt())
+            setTextColor(0xFF4A6A8C.toInt())
             textSize = 10f
         }
         col.addView(tvTitle)
@@ -1184,7 +1184,7 @@ class SettingsDialog(
         }
         val tvVal = TextView(context).apply {
             text = "$currentVal$unit"
-            setTextColor(0xFFF59E0B.toInt())
+            setTextColor(0xFFFF8A3D.toInt())
             textSize = 12f
             gravity = Gravity.END
         }

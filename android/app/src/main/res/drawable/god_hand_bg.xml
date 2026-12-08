@@ -1,27 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Matte obsidian base canvas -->
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:type="radial"
-                android:gradientRadius="85%p"
-                android:centerX="50%"
-                android:centerY="42%"
-                android:startColor="#171418"
-                android:centerColor="#0C0C10"
-                android:endColor="#070709" />
-        </shape>
-    </item>
-    <!-- Subtle minimalist God Hand crimson/gold top glow -->
+    <!-- Up sky: warm blue top -> soft pale blue bottom -->
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:type="linear"
                 android:angle="270"
-                android:startColor="#1EB91C1C"
+                android:startColor="@color/up_sky_top"
+                android:centerColor="@color/up_sky_mid"
+                android:endColor="@color/up_sky_bottom" />
+        </shape>
+    </item>
+    <!-- warm sun glow, upper right -->
+    <item android:drawable="@drawable/up_sun_glow" />
+    <!-- drifting clouds -->
+    <item android:drawable="@drawable/up_cloud_1" android:gravity="top|left" android:left="8%" android:top="6%"/>
+    <item android:drawable="@drawable/up_cloud_2" android:gravity="top|right" android:right="6%" android:top="14%"/>
+    <item android:drawable="@drawable/up_cloud_3" android:gravity="center_horizontal" android:top="30%"/>
+    <!-- floating balloons -->
+    <item android:drawable="@drawable/up_balloon_red" android:gravity="top|left" android:left="12%" android:top="20%"/>
+    <item android:drawable="@drawable/up_balloon_yellow" android:gravity="top|right" android:right="14%" android:top="26%"/>
+    <item android:drawable="@drawable/up_balloon_blue" android:gravity="top|left" android:left="70%" android:top="12%"/>
+    <item android:drawable="@drawable/up_balloon_orange" android:gravity="top|right" android:right="30%" android:top="44%"/>
+    <item android:drawable="@drawable/up_balloon_green" android:gravity="top|left" android:left="24%" android:top="58%"/>
+    <!-- soft matte scrim toward the bottom for text legibility -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="linear"
+                android:angle="270"
+                android:startColor="#331B3A5C"
                 android:centerColor="#00000000"
-                android:endColor="#40000000" />
+                android:endColor="#801B3A5C" />
         </shape>
     </item>
 </layer-list>

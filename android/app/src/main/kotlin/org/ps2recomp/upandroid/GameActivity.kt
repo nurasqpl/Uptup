@@ -359,13 +359,13 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 val title = android.widget.TextView(this@GameActivity).apply {
                     text = "⚔ QUIT TO MAIN MENU?"
                     textSize = 17f
-                    setTextColor(0xFFF59E0B.toInt())
+                    setTextColor(0xFFFF8A3D.toInt())
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 }
                 val msg = android.widget.TextView(this@GameActivity).apply {
                     text = "Are you sure you want to end your current fight and return to the main menu?"
                     textSize = 13.5f
-                    setTextColor(0xFFE2E8F0.toInt())
+                    setTextColor(0xFFD6F0FF.toInt())
                     setPadding(0, (10 * density).toInt(), 0, (20 * density).toInt())
                 }
                 val row = android.widget.LinearLayout(this@GameActivity).apply {
@@ -374,7 +374,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 val btnCancel = android.widget.Button(this@GameActivity).apply {
                     text = "CANCEL"
                     textSize = 13f
-                    setTextColor(0xFFCBD5E1.toInt())
+                    setTextColor(0xFF7FA8C7.toInt())
                     setBackgroundResource(R.drawable.btn_god_hand_secondary)
                     setOnClickListener {
                         dismiss()

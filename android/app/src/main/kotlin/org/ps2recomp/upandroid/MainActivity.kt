@@ -330,7 +330,7 @@ class MainActivity : ComponentActivity() {
             val title = TextView(this@MainActivity).apply {
                 text = "⚔ UP DISC REQUIRED"
                 textSize = 18f
-                setTextColor(0xFFF59E0B.toInt())
+                setTextColor(0xFFFF8A3D.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 letterSpacing = 0.05f
             }
@@ -338,7 +338,7 @@ class MainActivity : ComponentActivity() {
             val desc = TextView(this@MainActivity).apply {
                 text = "No Up PS2 disc detected.\nPlease select your Up disc (.ISO or .zip with SLUS_218.64) to extract the game data."
                 textSize = 13.5f
-                setTextColor(0xFFE2E8F0.toInt())
+                setTextColor(0xFFD6F0FF.toInt())
                 setPadding(0, 12, 0, 24)
             }
 
@@ -358,7 +358,7 @@ class MainActivity : ComponentActivity() {
             val btnQuit = Button(this@MainActivity).apply {
                 text = "QUIT"
                 textSize = 13f
-                setTextColor(0xFFCBD5E1.toInt())
+                setTextColor(0xFF7FA8C7.toInt())
                 setBackgroundResource(R.drawable.btn_god_hand_secondary)
                 setOnClickListener {
                     dismiss()
@@ -408,14 +408,14 @@ class MainActivity : ComponentActivity() {
             val title = TextView(this@MainActivity).apply {
                 text = "⚡ PREPARING UP"
                 textSize = 17f
-                setTextColor(0xFFF59E0B.toInt())
+                setTextColor(0xFFFF8A3D.toInt())
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
 
             progressDialogLabel = TextView(this@MainActivity).apply {
                 text = titleText
                 textSize = 13f
-                setTextColor(0xFFE2E8F0.toInt())
+                setTextColor(0xFFD6F0FF.toInt())
                 setPadding(0, 12, 0, 16)
             }
 

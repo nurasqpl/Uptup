@@ -4,12 +4,12 @@
     <gradient
         android:type="linear"
         android:angle="270"
-        android:startColor="#B91C1C"
-        android:endColor="#7F1D1D" />
+        android:startColor="@color/up_orange"
+        android:endColor="@color/up_deep_orange" />
     <stroke
         android:width="2dp"
-        android:color="#F59E0B" />
-    <corners android:radius="6dp" />
+        android:color="@color/up_gold" />
+    <corners android:radius="8dp" />
     <padding
         android:left="16dp"
         android:top="8dp"

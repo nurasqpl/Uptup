@@ -259,7 +259,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.MONOSPACE
         isFakeBoldText = true
-        color = 0xFFF59E0B.toInt()
+        color = 0xFFFF8A3D.toInt()
     }
     private val texturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val textureActivePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -294,7 +294,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
     private val symDpadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 14f * density
         textAlign = Paint.Align.CENTER
-        color = 0xFFFDE047.toInt() // Amber Gold
+        color = 0xFFFFC857.toInt() // Amber Gold
         typeface = Typeface.DEFAULT_BOLD
     }
     private val symActivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -318,7 +318,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
     private val editToolbarBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * density
-        color = 0xFFF59E0B.toInt()
+        color = 0xFFFF8A3D.toInt()
     }
     private val editBtnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -331,7 +331,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER
     }
     private val editTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF59E0B.toInt()
+        color = 0xFFFF8A3D.toInt()
         textSize = 12f * density
         typeface = Typeface.MONOSPACE
         isFakeBoldText = true
@@ -362,7 +362,7 @@ class TouchControllerOverlay(context: Context) : View(context) {
         setShadowLayer(3f, 1f, 1f, 0xDD000000.toInt())
     }
     private val fpsBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF94A3B8.toInt()
+        color = 0xFF4A6A8C.toInt()
         textSize = 9f * density
         typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.RIGHT
@@ -377,14 +377,14 @@ class TouchControllerOverlay(context: Context) : View(context) {
         setShadowLayer(4f, 1f, 1f, 0xDD000000.toInt())
     }
     private val fpsDebugSubTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFCBD5E1.toInt()
+        color = 0xFF7FA8C7.toInt()
         textSize = 9.5f * density
         typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.LEFT
         setShadowLayer(3f, 1f, 1f, 0xDD000000.toInt())
     }
     private val fpsHintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF94A3B8.toInt()
+        color = 0xFF4A6A8C.toInt()
         textSize = 8.5f * density
         typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.LEFT

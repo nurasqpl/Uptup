@@ -1,14 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFD4AF37</color>
-    <color name="purple_500">#FF991B1B</color>
-    <color name="purple_700">#FF09090B</color>
-    <color name="teal_200">#FFF59E0B</color>
-    <color name="teal_700">#FFB45309</color>
+    <!-- Up (Pixar) themed palette: sky blue, warm sun gold/orange, soft whites -->
+    <color name="up_sky_top">#FF7FB8F5</color>
+    <color name="up_sky_mid">#FFA9D2FA</color>
+    <color name="up_sky_bottom">#FFD6F0FF</color>
+    <color name="up_sun">#FFFDE68A</color>
+    <color name="up_gold">#FFFFC857</color>
+    <color name="up_orange">#FFFF8A3D</color>
+    <color name="up_deep_orange">#FFF26B1F</color>
+    <color name="up_ink">#FF1B3A5C</color>
+    <color name="up_ink_soft">#FF4A6A8C</color>
+    <color name="up_white">#FFFFFFFF</color>
+    <color name="up_cloud">#FFEFF7FF</color>
+
+    <!-- legacy aliases kept so any remaining references resolve -->
+    <color name="purple_200">#FFFFC857</color>
+    <color name="purple_500">#FFF26B1F</color>
+    <color name="purple_700">#FF1B3A5C</color>
+    <color name="teal_200">#FFFFC857</color>
+    <color name="teal_700">#FFFF8A3D</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="gh_obsidian">#FF09090B</color>
-    <color name="gh_surface">#FF121318</color>
-    <color name="gh_gold">#FFD4AF37</color>
-    <color name="gh_crimson">#FF991B1B</color>
+    <color name="gh_obsidian">#FF1B3A5C</color>
+    <color name="gh_surface">#FFE8F2FF</color>
+    <color name="gh_gold">#FFFFC857</color>
+    <color name="gh_crimson">#FFF26B1F</color>
 </resources>
