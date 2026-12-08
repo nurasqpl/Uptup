@@ -34,27 +34,6 @@ if(EMSCRIPTEN)
     add_link_options(-msimd128 -mtail-call -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -pthread)
 endif()
 
-# Link-time optimisation (LTO) is applied per target below (ps2game and up_android only), not globally: the eerecomp
-# translator tool and the standalone Linux exploration runner must be built exactly as before (no LTO), so the headless
-# exploration that produces the generated code keeps working. The win LTO brings is the generated game code linked into
-# the APK: see the target_compile_options/target_link_options on ps2game and up_android.
-#
-# Which LTO form: the Android NDK's clang rejects -fthin-lto (that is a GCC flag; it fails with "unknown argument")
-# but does accept -flto, and recent clang also accepts -flto=thin for thin LTO. Thin LTO links with a fraction of the
-# memory of full LTO -- full -flto of the game's static library + runtime + PCSX2 GS + wgpu OOM-killed the CI link
-# (SIGTERM, exit 143, after the 21-minute build). So probe what this compiler accepts and prefer the thin form; fall back
-# to full -flto, which stays scoped to the game code and the APK link only (NOT the runtime/GS/wgpu, which is what made
-# the global -flto link run out of memory). Off for the Emscripten web build (it has its own flags).
-if(NOT EMSCRIPTEN)
-    include(CheckCXXCompilerFlag)
-    check_cxx_compiler_flag("-flto=thin" PS2_HAVE_THIN_LTO)
-    if(PS2_HAVE_THIN_LTO)
-        set(PS2_LTO_FLAG "-flto=thin")
-    else()
-        set(PS2_LTO_FLAG "-flto")
-    endif()
-endif()
-
 if(NOT EMSCRIPTEN)
     add_executable(eerecomp
         recomp/main.cpp
@@ -770,10 +749,6 @@ if(PS2_JNI)
     target_link_libraries(up_android PRIVATE ps2runtime pcsx2gs_bridge android log aaudio dl m)
     # 16 KB load alignment: the phones that run 16 KB pages (Android 15 and later) refuse a library aligned to 4 KB
     target_link_options(up_android PRIVATE -Wl,-z,max-page-size=16384)
-    # Thin LTO (see the probe above): the APK's link optimises the generated game code across its
-    # translation units. Scoped to this target only, so the translator tool and the Linux exploration runner stay LTO-free.
-    target_compile_options(up_android PRIVATE ${PS2_LTO_FLAG})
-    target_link_options(up_android PRIVATE ${PS2_LTO_FLAG})
     set_target_properties(up_android PROPERTIES OUTPUT_NAME up_android)
 endif()
 
@@ -785,7 +760,7 @@ if(PS2_GENERATED)
     ps2_lowopt_apply(ps2game)
     target_include_directories(ps2game PRIVATE "${PS2_GENERATED}")
     target_link_libraries(ps2game PUBLIC ps2runtime)
-    target_compile_options(ps2game PRIVATE -Wno-unused-label -Wno-unused-variable ${PS2_LTO_FLAG})
+    target_compile_options(ps2game PRIVATE -Wno-unused-label -Wno-unused-variable)
 
     if(EMSCRIPTEN)
         set(PS2_WEB_ELF "" CACHE FILEPATH "Game executable preloaded as /game/core.elf")
