@@ -329,14 +329,3 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   (без OOM). Иначе fallback `-flto` (полная) **scoped к `ps2game` + `up_android`** (не глобально, чтобы не было OOM #109
   от LTO runtime+GS+wgpu). Флаг `${PS2_LTO_FLAG}`.
 - LTO-изоляция на APK работает: exploration (#114) вернулась к рабочему состоянию (step 13 = 1m42s, state сохраняется).
-
-### God Hand подход (рам-патч фрейм-лимитера): механизм замотан
-
-- LTO+GPU-сборка ломанула игру (0 frames, wgpu-hang, лог недоступен) — откачано к рабочему #108 (без LTO).
-- **Механизм God Hand уже есть в рантайме:** `apply_patches(false)` вызывается **каждую кадр** в `vblank()`
-  (system.cpp:459), перезаписывая guest RAM для патчей `place==0` — это и есть рам-патч фрейм-лимитера God Hand.
-- **Не хватало только загрузки патч-файла в Android-хост:** добавлено в `start_runtime_locked()` (up_android.cpp):
-  `PS2_PATCHES` = путь к патч-файлу, иначе `patches.txt` в game dir. Формат: `place address bytes value`
-  (place 0 = каждую кадр, place 1 = один раз при boot).
-- **Открытый вопрос — цель у UP:** фрейм-лимитер UP неизвестен (раннее: PCSX2 forum «already unlocked», официальный
-  паш UP — только aspect-ratio, в экосистеме патчей нет UP 60fps). Нужен адрес для патча `place 0`.
