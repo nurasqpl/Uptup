@@ -240,8 +240,9 @@ jobs:
             echo "timeout_minutes=$PORT_TIMEOUT_MINUTES is too long for one job: using 330" >&2
             PORT_TIMEOUT_MINUTES=330
           fi
+          # The fresh input skips the restore steps above (their if: conditions). It is NOT passed to port.sh: that script
+          # has no --fresh flag, and its argument parser exits 2 on an unknown option, which would stop the port at once.
           extra=()
-          if [ "${{ inputs.fresh }}" = true ]; then extra+=(--fresh); fi
           timeout_seconds=$(( PORT_TIMEOUT_MINUTES * 60 ))
           bash scripts/ci/recompile.sh "$GAME_NAME" "$IMAGE" "$FRAMES" "$ROUNDS" "$timeout_seconds" "${extra[@]}"
           code=$?
