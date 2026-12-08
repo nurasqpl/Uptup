@@ -34,20 +34,13 @@ if(EMSCRIPTEN)
     add_link_options(-msimd128 -mtail-call -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -pthread)
 endif()
 
-# Link-time optimisation (LTO). The generated game code is split into many translation units (one per window the
-# recompiler settled on); LTO lets the compiler inline and optimise across them on top of -O3, which is one of the
-# two speed levers the port's notes name for the frame rate (nokl.md: the AOT code is the real EE code, made faster
-# with "-O3, LTO"). The lowopt.cmake mechanism still appends its per-file -O1/-O0 behind these flags, so a unit that
-# crashed the compiler keeps its lower level. Off for the Emscripten web build (it has its own flags).
-#
-# Thin LTO (-fthin-lto, not -flto): the full LTO bitcode made the link of the game's static library + runtime +
-# PCSX2 GS + wgpu step run out of memory on the CI runner (the link was killed with SIGTERM, exit 143, after the
-# 21-minute build). Thin LTO keeps the cross-module inlining that is the whole point here but links with a fraction
-# of the memory, which is the standard fix for LTO OOM.
-if(NOT EMSCRIPTEN)
-    add_compile_options(-fthin-lto)
-    add_link_options(-fthin-lto)
-endif()
+# Link-time optimisation (LTO) is applied per target below (ps2game and up_android only), not globally: the eerecomp
+# translator tool and the standalone Linux exploration runner must be built exactly as before (no LTO), so the headless
+# exploration that produces the generated code keeps working. The win LTO brings is the generated game code linked into
+# the APK: see the target_compile_options/target_link_options on ps2game and up_android. Thin LTO (-fthin-lto, not
+# -flto): the full LTO bitcode made the link of the game's static library + runtime + PCSX2 GS + wgpu run out of memory
+# on the CI runner (SIGTERM, exit 143, after the 21-minute build); thin LTO keeps the cross-module inlining but links
+# with a fraction of the memory.
 
 if(NOT EMSCRIPTEN)
     add_executable(eerecomp
@@ -764,6 +757,10 @@ if(PS2_JNI)
     target_link_libraries(up_android PRIVATE ps2runtime pcsx2gs_bridge android log aaudio dl m)
     # 16 KB load alignment: the phones that run 16 KB pages (Android 15 and later) refuse a library aligned to 4 KB
     target_link_options(up_android PRIVATE -Wl,-z,max-page-size=16384)
+    # Thin LTO (see the note above the eerecomp tool): the APK's link optimises the generated game code across its
+    # translation units. Scoped to this target only, so the translator tool and the Linux exploration runner stay LTO-free.
+    target_compile_options(up_android PRIVATE -fthin-lto)
+    target_link_options(up_android PRIVATE -fthin-lto)
     set_target_properties(up_android PROPERTIES OUTPUT_NAME up_android)
 endif()
 
@@ -775,7 +772,7 @@ if(PS2_GENERATED)
     ps2_lowopt_apply(ps2game)
     target_include_directories(ps2game PRIVATE "${PS2_GENERATED}")
     target_link_libraries(ps2game PUBLIC ps2runtime)
-    target_compile_options(ps2game PRIVATE -Wno-unused-label -Wno-unused-variable)
+    target_compile_options(ps2game PRIVATE -Wno-unused-label -Wno-unused-variable -fthin-lto)
 
     if(EMSCRIPTEN)
         set(PS2_WEB_ELF "" CACHE FILEPATH "Game executable preloaded as /game/core.elf")
