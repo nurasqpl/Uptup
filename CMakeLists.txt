@@ -39,9 +39,14 @@ endif()
 # two speed levers the port's notes name for the frame rate (nokl.md: the AOT code is the real EE code, made faster
 # with "-O3, LTO"). The lowopt.cmake mechanism still appends its per-file -O1/-O0 behind these flags, so a unit that
 # crashed the compiler keeps its lower level. Off for the Emscripten web build (it has its own flags).
+#
+# Thin LTO (-fthin-lto, not -flto): the full LTO bitcode made the link of the game's static library + runtime +
+# PCSX2 GS + wgpu step run out of memory on the CI runner (the link was killed with SIGTERM, exit 143, after the
+# 21-minute build). Thin LTO keeps the cross-module inlining that is the whole point here but links with a fraction
+# of the memory, which is the standard fix for LTO OOM.
 if(NOT EMSCRIPTEN)
-    add_compile_options(-flto)
-    add_link_options(-flto)
+    add_compile_options(-fthin-lto)
+    add_link_options(-fthin-lto)
 endif()
 
 if(NOT EMSCRIPTEN)

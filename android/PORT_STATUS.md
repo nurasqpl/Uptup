@@ -299,8 +299,12 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
 (текущий APK #108 — `android_gpu=false`, software rendering, который `nokl.md:350` называет нижней границей скорости).
 
 **Действие (выбор пользователя: «самый качествонный» = оба рычага):**
-- `CMakeLists.txt`: добавлен `-flto` (compile+link) для нативных сборок (не Emscripten) — LTO поверх `-O3`
-  оптимизирует AOT-код игры跨 translation units. Совместим с `lowopt.cmake` (per-file `-O1` идёт после).
+- `CMakeLists.txt`: добавлена **thin LTO** (`-fthin-lto`, compile+link) для нативных сборок (не Emscripten) — LTO поверх
+  `-O3` оптимизирует AOT-код игры跨 translation units. Совместим с `lowopt.cmake` (per-file `-O1` идёт после).
 - Сборка APK через workflow с `android_gpu=true` — GS рендерится на GPU телефона (wgpu-native/Vulkan).
-- **Не проверено на телефоне** — нужен пересобор APK и тест fps/tempo в game scene. Если регресирает визуал
+- **Проверка run #109 (47996386822): собрал 21 мин, шаг «Build the APK» провален — exit 143 (SIGTERM) на этапе
+  линковки. Причина: full LTO (`-flto`) линковка игровой статбибли + runtime + GS + wgpu исчерпала память раннера
+  (OOM → SIGTERM). Исправление: `-flto` → **`-fthin-lto`** (тонкая LTO — тот же win跨 translation units, линковка с
+  несколькими раз меньше памятью). Пересборка идёт.
+- **Не проверено на телефоне** — нужен пересобор APK и тест fps/tempo в game scene. Если регресирет визуал
   (вспышка/белые текстуры) — отделить LTO от GPU-пути, см. ниже.
