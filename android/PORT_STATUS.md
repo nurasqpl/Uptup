@@ -319,3 +319,13 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   `|| true` (при restored-state файлов нет, `set -e`+`pipefail` падал); (b) убран сломанный pass-through `--fresh`
   в port.sh (port.sh не знает этого флага → exit 2). `fresh=true` теперь только пропускает restore-шаги.
 - **Run #113** (fresh, thin LTO+GPU): провал, потому что глобальный LTO ломал exploration. После изоляции — пересборка.
+
+### Run #114: APK-сборка упала на флаге LTO (корень найден)
+
+- **Ошибка:** `clang++: error: unknown argument: '-fthin-lto'`. **Android NDK's clang не знает `-fthin-lto`**
+  (GCC-флаг). GPU-код (`ps2runtime/gs/gpu/*`) compiled нормально — виноваты только LTO-флаги. `-flto` NDK понимает
+  (#109 дошёл до линка), но `-fthin-lto` — нет.
+- **Fix:** probe `-flto=thin` (CMake `check_cxx_compiler_flag`). Если NDK-clang понимает `-flto=thin` → тонкая LTO
+  (без OOM). Иначе fallback `-flto` (полная) **scoped к `ps2game` + `up_android`** (не глобально, чтобы не было OOM #109
+  от LTO runtime+GS+wgpu). Флаг `${PS2_LTO_FLAG}`.
+- LTO-изоляция на APK работает: exploration (#114) вернулась к рабочему состоянию (step 13 = 1m42s, state сохраняется).
