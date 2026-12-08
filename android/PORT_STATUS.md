@@ -275,3 +275,32 @@ vec4(0.0f), vec4(255.0f))` в `assets/resources/shaders/vulkan/tfx.glsl:1355` и
 **Не проверено на телефоне** — нужен пересобор APK и тест в game scene. Если мерцание останется, следующая гипотеза:
 bridge-статический `ring[0x4000]` в `gs_bridge.cpp::gif()` (path-1 → `Transfer<0>`), если hardware Transfer асинхронный
 (queued на MTGS), — ring перезаписывается посреди transfer.
+
+## 60 fps в game scene — исследование других портов (2026-12-05)
+
+Задача: сделать 60 fps в игровой сцене, смотря на другие порты, особенно God Hand Android (static recomp).
+
+**Механизм God Hand (изучен полностью):** 60 fps = RAM-пэтч **игрового** фрейм-лимитера: guest EE RAM byte
+`0x00747A09` = vblank на кадр (`0x02`=30 fps default, `0x01`=60 fps), пишется каждый кадр `applyPatches()`.
+Скорость остаётся 1.0f (игровой логикой не тормозят). То же самое в PCSX2-пэтче `SLUS-21503_6FB69282.pnach`
+(`patch=1,EE,00747A09,extended,00000001`). Наш транспорт для такого мода: `apply_patches()` (`system.cpp:301`) +
+`load_patches(path)` (`system.cpp:1685`, формат `place bytes address value`, вызывается из `host/main.cpp:828`
+`--patches` и `host/web.cpp:305` `/game/patches.txt`). **Но Android-хост пока загружать пэтчи не может.**
+
+**Главный вывод по Up (SLUS-21864):** у Up **нет game-side 30-fps-лимитера** — он уже unlocked по умолчанию.
+Подтверждение из двух источников: официальный PCSX2-патч Up (`SLUS-21864_F78D6593.pnach`) содержит **только
+aspect-ratio**, без 60 fps; compilation Gabominated/PCSX2 (самая полная база 60-fps-пэтчей) **не содержит Up**.
+Соответственно, God Hand-техника (RAM-пэтч лимитера) к Up **неприменима** — пэтчить нечего.
+
+**Значит ~48 fps — хост-side ограничение скорости эмуляции**, не game-side лимитер. Рантайм (native recomp) не
+тянет 60 vblank/sec в реальном времени, vblank срабатывают с задержкой (tempo 0.8–1.0 — хост на грани).
+Рычаги по словам разработчика (`nokl.md:407`): **пересборка с `-O3`/LTO и снижение нагрузки на растеризацию**.
+AOT-код уже собирается с `-O3` (CMake Release default). Остаются **LTO** и **перенос GS-растеризации на GPU**
+(текущий APK #108 — `android_gpu=false`, software rendering, который `nokl.md:350` называет нижней границей скорости).
+
+**Действие (выбор пользователя: «самый качествонный» = оба рычага):**
+- `CMakeLists.txt`: добавлен `-flto` (compile+link) для нативных сборок (не Emscripten) — LTO поверх `-O3`
+  оптимизирует AOT-код игры跨 translation units. Совместим с `lowopt.cmake` (per-file `-O1` идёт после).
+- Сборка APK через workflow с `android_gpu=true` — GS рендерится на GPU телефона (wgpu-native/Vulkan).
+- **Не проверено на телефоне** — нужен пересобор APK и тест fps/tempo в game scene. Если регресирает визуал
+  (вспышка/белые текстуры) — отделить LTO от GPU-пути, см. ниже.

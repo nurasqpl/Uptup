@@ -34,6 +34,16 @@ if(EMSCRIPTEN)
     add_link_options(-msimd128 -mtail-call -fwasm-exceptions -sWASM_LEGACY_EXCEPTIONS=0 -pthread)
 endif()
 
+# Link-time optimisation (LTO). The generated game code is split into many translation units (one per window the
+# recompiler settled on); LTO lets the compiler inline and optimise across them on top of -O3, which is one of the
+# two speed levers the port's notes name for the frame rate (nokl.md: the AOT code is the real EE code, made faster
+# with "-O3, LTO"). The lowopt.cmake mechanism still appends its per-file -O1/-O0 behind these flags, so a unit that
+# crashed the compiler keeps its lower level. Off for the Emscripten web build (it has its own flags).
+if(NOT EMSCRIPTEN)
+    add_compile_options(-flto)
+    add_link_options(-flto)
+endif()
+
 if(NOT EMSCRIPTEN)
     add_executable(eerecomp
         recomp/main.cpp
