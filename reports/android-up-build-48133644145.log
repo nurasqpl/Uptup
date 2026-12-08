@@ -1,0 +1,181 @@
+1767:> Task :app:processDebugResources FAILED
+1779:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '6%' is incompatible with attribute top (attr) dimension.
+1780:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '8%' is incompatible with attribute left (attr) dimension.
+1781:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '14%' is incompatible with attribute top (attr) dimension.
+1782:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '6%' is incompatible with attribute right (attr) dimension.
+1783:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:19: error: '30%' is incompatible with attribute top (attr) dimension.
+1784:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '20%' is incompatible with attribute top (attr) dimension.
+1785:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '12%' is incompatible with attribute left (attr) dimension.
+1786:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '26%' is incompatible with attribute top (attr) dimension.
+1787:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '14%' is incompatible with attribute right (attr) dimension.
+1788:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '12%' is incompatible with attribute top (attr) dimension.
+1789:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '70%' is incompatible with attribute left (attr) dimension.
+1790:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '44%' is incompatible with attribute top (attr) dimension.
+1791:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '30%' is incompatible with attribute right (attr) dimension.
+1792:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '58%' is incompatible with attribute top (attr) dimension.
+1793:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '24%' is incompatible with attribute left (attr) dimension.
+1794:     error: failed linking file resources.
+1803:BUILD FAILED in 1m 34s
+1846:> Task :app:processDebugResources FAILED
+1857:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '6%' is incompatible with attribute top (attr) dimension.
+1858:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '8%' is incompatible with attribute left (attr) dimension.
+1859:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '14%' is incompatible with attribute top (attr) dimension.
+1860:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '6%' is incompatible with attribute right (attr) dimension.
+1861:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:19: error: '30%' is incompatible with attribute top (attr) dimension.
+1862:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '20%' is incompatible with attribute top (attr) dimension.
+1863:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '12%' is incompatible with attribute left (attr) dimension.
+1864:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '26%' is incompatible with attribute top (attr) dimension.
+1865:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '14%' is incompatible with attribute right (attr) dimension.
+1866:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '12%' is incompatible with attribute top (attr) dimension.
+1867:     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '70%' is incompatible with attribute left (attr) dimension.
+--- end of build.log:
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:dataBindingMergeDependencyArtifactsDebug UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:generateDebugGlobalSynthetics UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:dataBindingGenBaseClassesDebug UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:processDebugResources FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:processDebugResources' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction
+   > Android resource linking failed
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '6%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '8%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '14%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '6%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:19: error: '30%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '20%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '12%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '26%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '14%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '12%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '70%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '44%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '30%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '58%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '24%' is incompatible with attribute left (attr) dimension.
+     error: failed linking file resources.
+
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 6s
+35 actionable tasks: 1 executed, 34 up-to-date
+Configuration cache entry reused.
+Gradle failed: trying again in 180 s (attempt 4)
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.6.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Reusing configuration cache.
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:generateDebugGlobalSynthetics UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:dataBindingMergeDependencyArtifactsDebug UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:dataBindingGenBaseClassesDebug UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:processDebugResources FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:processDebugResources' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction
+   > Android resource linking failed
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '6%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:17: error: '8%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '14%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:18: error: '6%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:19: error: '30%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '20%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:21: error: '12%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '26%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:22: error: '14%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '12%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:23: error: '70%' is incompatible with attribute left (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '44%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:24: error: '30%' is incompatible with attribute right (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '58%' is incompatible with attribute top (attr) dimension.
+     org.ps2recomp.upandroid.app-main-36:/drawable/god_hand_bg.xml:25: error: '24%' is incompatible with attribute left (attr) dimension.
+     error: failed linking file resources.
+
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 6s
+35 actionable tasks: 1 executed, 34 up-to-date
+Configuration cache entry reused.
+Gradle failed 4 times
