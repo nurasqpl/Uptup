@@ -451,6 +451,25 @@ jobs:
           retention-days: 14
           path: build/android-${{ env.GAME_NAME }}/ps2-${{ env.GAME_NAME }}.apk
 
+      # The APK build's log on a failure. The run's logs cannot be fetched from outside GitHub and the ::error:: annotations
+      # are not returned by the API for this repository, so the trimmed build log (build.log.report, written by the Build the
+      # APK step: the error lines, then the end of build.log) is written into the repo, where it can be read with the contents
+      # API. Read it, then delete it.
+      - name: Save the APK build log on failure
+        if: ${{ failure() && inputs.build_android == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          src="build/android-$GAME_NAME/build.log.report"
+          [ -f "$src" ] || { echo "no trimmed build log to save"; exit 0; }
+          content=$(base64 -w0 "$src")
+          gh api -X PUT "repos/${{ github.repository }}/contents/reports/android-$GAME_NAME-build-${{ github.run_id }}.log" \
+            -f "message=APK build log of run ${{ github.run_id }} (failure)" \
+            -f "content=$content" \
+            -f "branch=${{ github.ref_name }}" \
+            --jq '.path' || echo "the build log was not written to the repo"
+
       # The APK as a release asset too, so it has a link that stays the same (a build artifact expires in 14 days and
       # needs a GitHub sign-in to download). The tag carries the run id: two builds are never the same file, and the
       # 11-fps build of 2026-12-06 stays where it is.
