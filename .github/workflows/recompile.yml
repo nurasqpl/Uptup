@@ -268,17 +268,17 @@ jobs:
           if [ -f "$game/report-port.log" ]; then
             grep -aE '^[[:space:]]*round [0-9]+:|vector programs recorded' "$game/report-port.log" | tail -30 | while IFS= read -r l; do
               echo "::notice title=Port::$l"
-            done
+            done || true  # a restored run may carry no round lines yet: grep finds none, exits 1, and -e+pipefail would fail the step
           fi
           for unit in vu0 vu1; do
             n=$(find "$game/$unit" -maxdepth 1 -name '*.bin' 2>/dev/null | wc -l)
             echo "recorded VU programs, $unit: $n"
-            find "$game/$unit" -maxdepth 1 -name '*.bin' -printf '%f\n' 2>/dev/null | head -8 | sed 's/^/  /'
+            find "$game/$unit" -maxdepth 1 -name '*.bin' -printf '%f\n' 2>/dev/null | head -8 | sed 's/^/  /' || true  # a restored run may have no recorded programs
           done
           {
             echo "### Exploring rounds and recorded vector programs"
             echo '```'
-            grep -aE '^[[:space:]]*round [0-9]+:' "$game/report-port.log" 2>/dev/null | tail -20
+            grep -aE '^[[:space:]]*round [0-9]+:' "$game/report-port.log" 2>/dev/null | tail -20 || true
             for unit in vu0 vu1; do
               echo "$unit: $(find "$game/$unit" -maxdepth 1 -name '*.bin' 2>/dev/null | wc -l) programs recorded"
             done
