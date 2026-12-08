@@ -469,6 +469,20 @@ void start_runtime_locked() {
     ps2::g_options.program_path = g.cache_dir + "/" + g.boot_name;
     ps2::g_options.memcard_path = g.cache_dir + "/memcard.ps2";
 
+    // Runtime patches: the God Hand frame-limiter mechanism. A patch file holds lines "place address bytes value"
+    // (place 0 = the value is written back to guest RAM every frame by apply_patches in vblank; place 1 = once at
+    // boot). PS2_PATCHES names the file; with no name, patches.txt in the game dir is tried. The file is optional:
+    // no file means no patches, exactly as before.
+    {
+        std::string patches = ps2::os::env("PS2_PATCHES");
+        const std::string in_dir = g.cache_dir + "/patches.txt";
+        if (patches.empty() && std::filesystem::exists(in_dir)) patches = in_dir;
+        if (!patches.empty()) {
+            if (ps2::load_patches(patches)) logf("[boot] patches loaded from %s", patches.c_str());
+            else logf("[boot] patches: %s could not be read", patches.c_str());
+        }
+    }
+
     ps2::init_graphics();
     ps2::start_render_thread();
     // Once per picture the game draws, on the emulation thread: the gaps between them are how fast the game runs, and
