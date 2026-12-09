@@ -258,6 +258,11 @@ class SettingsRepository(context: Context) {
         get() = getSafeInt("active_save_state_slot", 1).coerceIn(1, 5)
         set(value) = putInt("active_save_state_slot", value.coerceIn(1, 5))
 
+    // --- Menu Sound ---
+    var menuSoundEnabled: Boolean
+        get() = prefs.getBoolean("menu_sound_enabled", true)
+        set(value) = putBoolean("menu_sound_enabled", value)
+
     // --- Vibration & Haptics ---
     var vibrationEnabled: Boolean
         get() = prefs.getBoolean("vibration_enabled", true)

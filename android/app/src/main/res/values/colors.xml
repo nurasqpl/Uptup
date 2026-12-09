@@ -7,8 +7,17 @@
     <color name="teal_700">#FFB45309</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="gh_obsidian">#FF09090B</color>
-    <color name="gh_surface">#FF121318</color>
-    <color name="gh_gold">#FFD4AF37</color>
-    <color name="gh_crimson">#FF991B1B</color>
+    <!-- Up theme palette -->
+    <color name="up_sky_deep">#FF0B5FFF</color>
+    <color name="up_sky">#FF2E8BFF</color>
+    <color name="up_sky_light">#FF9FD4FF</color>
+    <color name="up_gold">#FFFFC83D</color>
+    <color name="up_red">#FFE63946</color>
+    <color name="up_ink">#FF0A1E3F</color>
+    <color name="up_ink_soft">#FF244A75</color>
+    <color name="up_panel">#CC0A1E3F</color>
+    <color name="up_panel_solid">#FF0A1E3F</color>
+    <color name="up_scrim">#99000000</color>
+    <color name="up_text_light">#FFF4FBFF</color>
+    <color name="up_text_dim">#FFC7DBF0</color>
 </resources>

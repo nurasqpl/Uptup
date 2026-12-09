@@ -26,6 +26,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import org.ps2recomp.upandroid.databinding.ActivityMainBinding
+import org.ps2recomp.upandroid.ui.ControlsDialog
 import org.ps2recomp.upandroid.ui.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var progressDialogLabel: TextView? = null
     private var isProcessingIso = false
     private var activeSettingsDialog: SettingsDialog? = null
+    private var controlsDialog: Dialog? = null
 
     private val pickIsoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -90,6 +92,7 @@ class MainActivity : ComponentActivity() {
         processor.ensureResourcesCopied()
         NativeBridge.setGameCacheDirectory(processor.cacheDir.absolutePath)
 
+        MenuSound.init(this)
         loadCustomArtworkIfAvailable()
         setupMenuButtons()
         updateBottomBadge()
@@ -248,6 +251,7 @@ class MainActivity : ComponentActivity() {
     private fun setupMenuButtons() {
         // 1. PLAY BUTTON
         binding.btnMenuPlay.setOnClickListener {
+            MenuSound.play(this, "confirm")
             if (processor.isCacheReady()) {
                 bootGameActivity()
             } else {
@@ -255,9 +259,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 2. SETTINGS BUTTON (Opens 5-Tab Dialog: Graphics, Controls, Sound, Saves, Logs)
+        // 2. CONTROLS BUTTON (УПРАВЛЕНИЕ)
+        binding.btnMenuControls.setOnClickListener {
+            MenuSound.play(this, "click")
+            activeSettingsDialog?.takeIf { it.isShowing }?.dismiss()
+            val dialog = ControlsDialog(context = this, onBack = {})
+            controlsDialog = dialog
+            dialog.setOnDismissListener { controlsDialog = null }
+            dialog.show()
+        }
+
+        // 3. SETTINGS BUTTON (Opens 5-Tab Dialog: Graphics, Controls, Sound, Saves, Logs)
         binding.btnMenuSettings.setOnClickListener {
+            MenuSound.play(this, "click")
             settings.reload()
+            controlsDialog?.takeIf { it.isShowing }?.dismiss()
             activeSettingsDialog = SettingsDialog(
                 context = this,
                 settings = settings,
@@ -266,7 +282,7 @@ class MainActivity : ComponentActivity() {
                     importSaveLauncher.launch(arrayOf("*/*"))
                 },
                 onSettingsChanged = {
-                    // Applied immediately
+                    MenuSound.setEnabled(settings.menuSoundEnabled)
                 }
             ).apply {
                 setOnDismissListener { activeSettingsDialog = null }
@@ -274,8 +290,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 3. QUIT BUTTON
+        // 4. QUIT BUTTON
         binding.btnMenuQuit.setOnClickListener {
+            MenuSound.play(this, "back")
             finishAffinity()
         }
     }
@@ -319,7 +336,7 @@ class MainActivity : ComponentActivity() {
 
             val root = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.dialog_god_hand_bg)
+                setBackgroundResource(R.drawable.dialog_up_bg)
                 setPadding(32, 28, 32, 28)
                 layoutParams = LinearLayout.LayoutParams(
                     (resources.displayMetrics.widthPixels * 0.85f).toInt().coerceAtMost(540),
@@ -346,7 +363,7 @@ class MainActivity : ComponentActivity() {
                 text = "SELECT .ISO FILE"
                 textSize = 14f
                 setTextColor(0xFFFFFFFF.toInt())
-                setBackgroundResource(R.drawable.btn_god_hand_primary)
+                setBackgroundResource(R.drawable.btn_up_primary)
                 setOnClickListener {
                     isProcessingIso = true
                     isoPromptDialog?.dismiss()
@@ -359,7 +376,7 @@ class MainActivity : ComponentActivity() {
                 text = "QUIT"
                 textSize = 13f
                 setTextColor(0xFFCBD5E1.toInt())
-                setBackgroundResource(R.drawable.btn_god_hand_secondary)
+                setBackgroundResource(R.drawable.btn_up_secondary)
                 setOnClickListener {
                     dismiss()
                     finishAffinity()
@@ -397,7 +414,7 @@ class MainActivity : ComponentActivity() {
 
             val root = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.dialog_god_hand_bg)
+                setBackgroundResource(R.drawable.dialog_up_bg)
                 setPadding(32, 28, 32, 28)
                 layoutParams = LinearLayout.LayoutParams(
                     (resources.displayMetrics.widthPixels * 0.85f).toInt().coerceAtMost(540),

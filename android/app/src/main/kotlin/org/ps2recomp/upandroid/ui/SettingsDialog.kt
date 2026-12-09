@@ -18,6 +18,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.*
 import org.ps2recomp.upandroid.NativeBridge
+import org.ps2recomp.upandroid.MenuSound
 import org.ps2recomp.upandroid.R
 import org.ps2recomp.upandroid.SaveManager
 import org.ps2recomp.upandroid.SettingsRepository
@@ -559,7 +560,7 @@ class SettingsDialog(
                 textSize = 12f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(0xFFFDE047.toInt())
-                setBackgroundResource(R.drawable.btn_god_hand_primary)
+                setBackgroundResource(R.drawable.btn_up_primary)
                 setOnClickListener {
                     dismiss()
                     onEditControlsRequested.invoke()
@@ -575,6 +576,17 @@ class SettingsDialog(
     // 2. SOUND TAB
     // ==========================================
     private fun buildSoundTab() {
+        addSectionHeader("MENU SOUND")
+        addSwitchRow(
+            "Menu Sound Effects",
+            "Soft blips for menu navigation, select and back. Does not affect game audio.",
+            settings.menuSoundEnabled
+        ) { checked ->
+            settings.menuSoundEnabled = checked
+            MenuSound.persistEnabled(context, checked)
+            if (checked) MenuSound.play(context, "click")
+        }
+
         addSectionHeader("SEPARATED AUDIO CHANNELS & MASTER VOLUME")
         addNote("Applied: Master volume. Background music, effects and voices cannot be told apart in the mixed " +
             "sound the runtime produces, so those three sliders do not change anything yet.")
@@ -714,7 +726,7 @@ class SettingsDialog(
         val slotInfoRaw = NativeBridge.getStateInfo(activeSlot, stateDir)
         val stateCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.card_god_hand)
+            setBackgroundResource(R.drawable.card_up)
             setPadding(14.dpToPx(), 10.dpToPx(), 14.dpToPx(), 10.dpToPx())
         }
         val tvStateTitle = TextView(context).apply {
@@ -751,7 +763,7 @@ class SettingsDialog(
             text = "⚡ SAVE TO SLOT $activeSlot"
             textSize = 11.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setBackgroundResource(R.drawable.btn_god_hand_primary)
+            setBackgroundResource(R.drawable.btn_up_primary)
             setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener {
                 tvStateTitle.text = "⏳ SAVING SLOT $activeSlot..."
@@ -768,7 +780,7 @@ class SettingsDialog(
             text = "⚡ LOAD SLOT $activeSlot"
             textSize = 11.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFFFDE047.toInt())
             isEnabled = !slotInfoRaw.isNullOrEmpty()
             alpha = if (isEnabled) 1.0f else 0.45f
@@ -785,7 +797,7 @@ class SettingsDialog(
         val saveInfo = SaveManager.getActiveSaveInfo(context)
         val statusCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.card_god_hand)
+            setBackgroundResource(R.drawable.card_up)
             setPadding(16.dpToPx(), 12.dpToPx(), 16.dpToPx(), 12.dpToPx())
         }
 
@@ -823,7 +835,7 @@ class SettingsDialog(
             text = "💾 EXPORT SAVE"
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setBackgroundResource(R.drawable.btn_god_hand_primary)
+            setBackgroundResource(R.drawable.btn_up_primary)
             setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener {
                 val (ok, result) = SaveManager.exportSaveToZip(context)
@@ -842,7 +854,7 @@ class SettingsDialog(
             text = "📂 IMPORT SAVE"
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFFFDE047.toInt())
             setOnClickListener {
                 if (onImportSaveRequested != null) {
@@ -872,7 +884,7 @@ class SettingsDialog(
                 val itemRow = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(R.drawable.card_god_hand)
+                    setBackgroundResource(R.drawable.card_up)
                     setPadding(12.dpToPx(), 8.dpToPx(), 12.dpToPx(), 8.dpToPx())
                 }
                 val infoCol = LinearLayout(context).apply {
@@ -897,7 +909,7 @@ class SettingsDialog(
                 val btnRestore = Button(context).apply {
                     text = "RESTORE"
                     textSize = 10.5f
-                    setBackgroundResource(R.drawable.btn_god_hand_secondary)
+                    setBackgroundResource(R.drawable.btn_up_secondary)
                     setTextColor(0xFFF59E0B.toInt())
                     setOnClickListener {
                         val (ok, msg) = SaveManager.restoreBackup(context, bk)
@@ -909,7 +921,7 @@ class SettingsDialog(
                 val btnShare = Button(context).apply {
                     text = "SHARE"
                     textSize = 10.5f
-                    setBackgroundResource(R.drawable.btn_god_hand_secondary)
+                    setBackgroundResource(R.drawable.btn_up_secondary)
                     setTextColor(0xFFCBD5E1.toInt())
                     setOnClickListener {
                         SaveManager.shareSaveZip(context, bk)
@@ -969,14 +981,14 @@ class SettingsDialog(
         val btnRefresh = Button(context).apply {
             text = "🔄 REFRESH"
             textSize = 10.5f
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFFFDE047.toInt())
             setOnClickListener { fetchSessionLogs() }
         }
         val btnCopy = Button(context).apply {
             text = "📋 COPY"
             textSize = 10.5f
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFFFFFFFF.toInt())
             setOnClickListener {
                 val clip = ClipData.newPlainText("GodHandLogs", logView.text)
@@ -987,7 +999,7 @@ class SettingsDialog(
         val btnClear = Button(context).apply {
             text = "🗑 CLEAR"
             textSize = 10.5f
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFFCBD5E1.toInt())
             setOnClickListener {
                 NativeBridge.clearSessionSpikeLog()
@@ -998,7 +1010,7 @@ class SettingsDialog(
         val btnSysLogcat = Button(context).apply {
             text = "📥 OS LOGCAT"
             textSize = 10.5f
-            setBackgroundResource(R.drawable.btn_god_hand_secondary)
+            setBackgroundResource(R.drawable.btn_up_secondary)
             setTextColor(0xFF38BDF8.toInt())
             setOnClickListener {
                 logView.text = "Reading OS logcat in background..."
@@ -1081,7 +1093,7 @@ class SettingsDialog(
             orientation = LinearLayout.HORIZONTAL
             setPadding(10.dpToPx(), 6.dpToPx(), 10.dpToPx(), 6.dpToPx())
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.card_god_hand)
+            setBackgroundResource(R.drawable.card_up)
         }
         val tv = TextView(context).apply {
             text = label
@@ -1124,7 +1136,7 @@ class SettingsDialog(
             orientation = LinearLayout.HORIZONTAL
             setPadding(12.dpToPx(), 8.dpToPx(), 12.dpToPx(), 8.dpToPx())
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.card_god_hand)
+            setBackgroundResource(R.drawable.card_up)
         }
         val col = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1171,7 +1183,7 @@ class SettingsDialog(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12.dpToPx(), 8.dpToPx(), 12.dpToPx(), 8.dpToPx())
-            setBackgroundResource(R.drawable.card_god_hand)
+            setBackgroundResource(R.drawable.card_up)
         }
         val labelRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

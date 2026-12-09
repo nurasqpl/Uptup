@@ -349,7 +349,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
                 val root = android.widget.LinearLayout(this@GameActivity).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
-                    setBackgroundResource(R.drawable.dialog_god_hand_bg)
+                    setBackgroundResource(R.drawable.dialog_up_bg)
                     setPadding((24 * density).toInt(), (20 * density).toInt(), (24 * density).toInt(), (20 * density).toInt())
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         dialogW,
@@ -375,7 +375,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     text = "CANCEL"
                     textSize = 13f
                     setTextColor(0xFFCBD5E1.toInt())
-                    setBackgroundResource(R.drawable.btn_god_hand_secondary)
+                    setBackgroundResource(R.drawable.btn_up_secondary)
                     setOnClickListener {
                         dismiss()
                         hideSystemUI()
@@ -385,7 +385,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                     text = "QUIT TO MENU"
                     textSize = 13f
                     setTextColor(0xFFFFFFFF.toInt())
-                    setBackgroundResource(R.drawable.btn_god_hand_primary)
+                    setBackgroundResource(R.drawable.btn_up_primary)
                     setOnClickListener {
                         dismiss()
                         handleExitToMenu()
