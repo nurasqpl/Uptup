@@ -11,18 +11,27 @@
                 android:endColor="@color/up_sky_bottom" />
         </shape>
     </item>
-    <!-- warm sun glow, upper right -->
-    <item android:drawable="@drawable/up_sun_glow" />
+    <!-- warm sun glow, upper area -->
+    <item android:drawable="@drawable/up_sun_glow"
+          android:gravity="top|center_horizontal" android:top="48dp" />
     <!-- drifting clouds -->
-    <item android:drawable="@drawable/up_cloud_1" android:gravity="top|left" android:left="8%" android:top="6%"/>
-    <item android:drawable="@drawable/up_cloud_2" android:gravity="top|right" android:right="6%" android:top="14%"/>
-    <item android:drawable="@drawable/up_cloud_3" android:gravity="center_horizontal" android:top="30%"/>
+    <item android:drawable="@drawable/up_cloud_1"
+          android:gravity="top|left" android:left="32dp" android:top="64dp" />
+    <item android:drawable="@drawable/up_cloud_2"
+          android:gravity="top|right" android:right="28dp" android:top="120dp" />
+    <item android:drawable="@drawable/up_cloud_3"
+          android:gravity="top|center_horizontal" android:top="220dp" />
     <!-- floating balloons -->
-    <item android:drawable="@drawable/up_balloon_red" android:gravity="top|left" android:left="12%" android:top="20%"/>
-    <item android:drawable="@drawable/up_balloon_yellow" android:gravity="top|right" android:right="14%" android:top="26%"/>
-    <item android:drawable="@drawable/up_balloon_blue" android:gravity="top|left" android:left="70%" android:top="12%"/>
-    <item android:drawable="@drawable/up_balloon_orange" android:gravity="top|right" android:right="30%" android:top="44%"/>
-    <item android:drawable="@drawable/up_balloon_green" android:gravity="top|left" android:left="24%" android:top="58%"/>
+    <item android:drawable="@drawable/up_balloon_red"
+          android:gravity="top|left" android:left="56dp" android:top="180dp" />
+    <item android:drawable="@drawable/up_balloon_yellow"
+          android:gravity="top|right" android:right="64dp" android:top="230dp" />
+    <item android:drawable="@drawable/up_balloon_blue"
+          android:gravity="top|left" android:left="220dp" android:top="110dp" />
+    <item android:drawable="@drawable/up_balloon_orange"
+          android:gravity="top|right" android:right="120dp" android:top="360dp" />
+    <item android:drawable="@drawable/up_balloon_green"
+          android:gravity="top|left" android:left="96dp" android:top="460dp" />
     <!-- soft matte scrim toward the bottom for text legibility -->
     <item>
         <shape android:shape="rectangle">
