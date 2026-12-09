@@ -462,6 +462,14 @@ void *game_main(void *) {
 void start_runtime_locked() {
     start_stderr_to_logcat();
     if (ps2::os::env("PS2_GS_BACKEND").empty()) ps2::os::set_env("PS2_GS_BACKEND", "pcsx2");
+    // Wait for vsync when the PCSX2 GS presents (GSVSyncMode::FIFO). Without it the GS presents every frame as fast as
+    // the emulation produces it, faster than the display consumes; the SurfaceView buffer pool starves and Android's
+    // BLASTBufferQueue floods "Can not acquire next buffer (WTC=false), ret=2", which surfaces as toggling
+    // stutter/freeze. PCSX2 documents FIFO vsync as required on Android to prevent exactly this thrashing
+    // (GS/Renderers/Vulkan/VKSwapChain.cpp: "Android SurfaceFlinger and BLASTBufferQueue require FIFO presentation
+    // to prevent buffer starvation and NO_BUFFER_AVAILABLE thrashing"). The emulation already paces at 60 Hz, so FIFO
+    // vsync locks the present rate to the display instead of overrunning it. Overridable with PS2_PCSX2_VSYNC=0.
+    if (ps2::os::env("PS2_PCSX2_VSYNC").empty()) ps2::os::set_env("PS2_PCSX2_VSYNC", "1");
     // Which core the emulation got: thread_tune pins it to a fast one (runtime/src/system.cpp), and on a phone that is
     // worth knowing in the log - a wrong choice there is a third of the speed, and nothing else would show it.
     if (ps2::os::env("PS2_CORES").empty()) ps2::os::set_env("PS2_CORES", "1");
