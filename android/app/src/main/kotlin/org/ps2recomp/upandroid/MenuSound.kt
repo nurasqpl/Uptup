@@ -36,9 +36,11 @@ object MenuSound {
                 it.release()
                 if (player === it) player = null
             }
-            mp.setOnErrorListener { _, _, _ ->
-                it.release()
-                if (player === it) player = null
+            mp.setOnErrorListener { m, _, _ ->
+                m.release()
+                if (player === m) player = null
+                // Claim the error so the app's default error handling does not fire.
+                true
             }
             mp.start()
         } catch (_: Exception) {
