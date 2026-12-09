@@ -115,8 +115,11 @@ jobs:
         run: |
           set -uo pipefail
           if [ -n "$WANTED" ]; then
-            id=$(gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.id, .name] | @tsv' | awk -F '\t' -v wanted="$WANTED" '$2 == wanted { print $1; exit }')
+            id=$(gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.id, .name] | @tsv' 2>/dev/null | grep -F -- "$WANTED" | head -n1 | cut -f1)
             name="$WANTED"
+            if [ -z "$id" ]; then
+              echo "::warning::resume_from_artifact '$WANTED' was not found among non-expired artifacts"
+            fi
           else
             # Only a ps2-state-* artifact holds continuation state. A newer
             # ps2-linux-* artifact has the runner and report but no entries.txt,
