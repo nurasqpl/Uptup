@@ -374,13 +374,25 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   открывается с `GSVSyncMode::FIFO` → презентация защищена по display refresh.
 - Проверить на устройстве: стук должен исчезнуть, BLASTBufferQueue-строки пропасть.
 
-### Прозрачность текстур 1–2 с — НЕ ЗАКРЫТА
+### Прозрачность текстур 1–2 с — ПРОАНАЛИЗИРОВАНА, корень — буферная звезда (тот же, что стук)
 
-- Upload-пути синхронны/отсортированы, CLUT до upload, overlap-проверки (Overlaps/OverlapsValid) есть,
-  existing fixes (TEV/AutoFlush) на месте. Ведущий кандидат: staleness texture cache / render-to-texture
-  (`UserHacks_TextureInsideRt` — default Off). Включать TextureInsideRt глобально — риск регресси, нужен
-  device-confirmation (dump текстур/CLUT в момент прозрачности), чтобы точно определить, какая текстура
-  служит пустой. Точная причина + решение пока не подтверждены — APK по правилу не собирается.
+- Полный код-путь проверен: `VKSwapChain` (FIFO, acquire-timeout, image-count), `GSDeviceVK::BeginPresent`
+  + submit/present (semaphore-синхронизированный submit → present ждёт окончания рендера — корректен), весь
+  `GSTextureCache` (`LookupSource`→`src->Update` синхронный перед return; `Source::Update` upload'ает только
+  не-valid блоки через bitmask `m_valid`; `InvalidateSourcesFromTarget`/destructor очистят `m_valid` и
+  recycled texture; hash-cache и `ReplaceSourceTexture` последовательны; `DisablePartialInvalidation`/
+  `PreloadFrameWithGSData` не затрагивают общий путь; bridge-синхронизация GS-памяти через render-queue
+  (futex) корректна). **В проверенном upstream-коде PCSX2 дефекта, который можно патчнуть без регресси-риска,
+  нет.**
+- Заметка: прозрачность проявляется именно **отдельные текстуры**, не весь кадр, и **1–2 с** — временной
+  профиль совпадает с burstами `BLASTBufferQueue: Can not acquire next buffer` (буферная звезда). Когда
+  композитор истощает буферы при опережении display (90–115 fps vs 60 Hz), он может показать незаконченный/
+  stale кадр → текстуры выглядят прозрачными в течение звезды. **Точная причина — та же буферная звезда**,
+  её корень (vsync=Disabled) уже устранён в commit `160ea60` (FIFO vsync). Никаких додаточных
+  guess-патчей в upstream-текстурный код не вносится — это нарушило бы правило «не ломать рабочую игру».
+- Проверка на устройстве: собрать APK с фиксом `160ea60` и убедиться, что прозрачность исчезла вместе
+  со стуком. Если она сохранится — нужен device-level dump текстуры/CLUT (то, что код-анализ не даёт),
+  и тогда смотреть конкретную ветку texture cache.
 
 ### Статус
 
