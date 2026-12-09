@@ -329,3 +329,45 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   (без OOM). Иначе fallback `-flto` (полная) **scoped к `ps2game` + `up_android`** (не глобально, чтобы не было OOM #109
   от LTO runtime+GS+wgpu). Флаг `${PS2_LTO_FLAG}`.
 - LTO-изоляция на APK работает: exploration (#114) вернулась к рабочему состоянию (step 13 = 1m42s, state сохраняется).
+
+
+## Графические баги в рабочем APK (investigation, 2026-12-09)
+
+Рабочий APK (#122, `up-apk-48300208963`): игра идёт ~22–27 fps, звук работает. Остались баги:
+текстыры прозрачные 1–2 сек, стук/зависание меню чередуется, требуется найти другие ошибки.
+По правилу пользователя — собирать APK только после точного определения причины и решения
+(сначала найти решение у других портов). Ниже — что проверено и что осталось.
+
+### Прозрачность текстур 1–2 сек
+
+- Рендерер — PCSX2 hardware GS (Vulkan/OpenGL ES) через `pcsx2gs` glue, sources pinned на
+  `owaissseeee/godhand-android-port` @ `138daa01`. Texture cache — `GS/Renderers/HW/GSTextureCache.cpp`.
+- **Загрузка текстур синхронна и отсортирована.** `LookupSource()` вызывает `src->Update(rect)` до возврата
+  текстуры для отрисовки; `Source::Update` → `Write`+`Flush` → `m_texture->Update` (GPU upload). При `CanPreload()`
+  путь идёт через `PreloadLevel` → `PreloadTexture` — тоже синхронный upload. В пределах одного command buffer
+  порядок команд GPU гарантирован, поэтому прозрачность — не race «текстура не загружена до отрисовки».
+- **CLUT/палитра прикрепляется до upload:** в `LookupSource` `AttachPaletteToSource` вызывается перед `src->Update`.
+  Палитровые текстуры применяют CLUT в шейдере, а не при upload.
+- **Existing fixes на месте:** `39cf142` (TEV clamp — белые текстуры на Mali), `573e773` (AutoFlush +
+  DisablePartialInvalidation — flicker). В pinned-деревье уже есть overlap-проверки (`Overlaps`, `OverlapsValid`,
+  `dirty_overlap`), соответствующие фиксам PCSX2 2.8.0.
+- **Класс проблемы:** staleness texture cache — GPU-текстура serves устаревшее/неинициализированное состояние
+  до того, как данные land. Это тот класс, который PCSX2 2.8.0 исправил («sample uninitialized black pixels»,
+  «texture cache was not updated properly», «preloading could shrink an older entry to a height of zero»).
+- **Требуется для точного подтверждения:** наблюдение GPU-состояния на устройстве в момент прозрачности —
+  включить диагностические OSD-метрики PCSX2 GS (`OsdShowTextureReplacements`, `OsdShowGSStats`,
+  `OsdShowGPUStats`, `DumpReplaceableTextures`) и/или dump текстур, чтобы определить, какая текстура/CLUT
+  не в состоянии в момент прозрачности. Точная причина в этом pinned commit нуждается в device-side
+  наблюдении; конкретного проверяемого фикса в коде на текущий момент не найдено без этого наблюдения.
+
+### Стук/зависание меню
+
+- present_loop: `render_pending(..., budget 8ms)`, при idle `wait_render_work(4)`. Render-queue на futex с
+  seq_cst pair — корректен, без deadlock. Скорее всего стук — frame pacing под нагрузкой (22–27 fps на
+  телефоне), а не баг кода в queue. Точная причина требует device-side profiling (PS2_HITCH_LOG,
+  PS2_WAIT_STATS).
+
+### Статус
+
+Menu/icon/sound готовы и закоммичены (`a60922a`, не трогают GS-рендеринг — не могут нарушить отображение/игру).
+APK по правилу не собирается, пока графические баги не имеют подтверждённой причины и решения.
