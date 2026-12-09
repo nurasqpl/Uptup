@@ -360,12 +360,27 @@ AOT-код уже собирается с `-O3` (CMake Release default). Ост�
   не в состоянии в момент прозрачности. Точная причина в этом pinned commit нуждается в device-side
   наблюдении; конкретного проверяемого фикса в коде на текущий момент не найдено без этого наблюдения.
 
-### Стук/зависание меню
+### Стук/зависание меню — РЕШЕНО (commit `160ea60`)
 
-- present_loop: `render_pending(..., budget 8ms)`, при idle `wait_render_work(4)`. Render-queue на futex с
-  seq_cst pair — корректен, без deadlock. Скорее всего стук — frame pacing под нагрузкой (22–27 fps на
-  телефоне), а не баг кода в queue. Точная причина требует device-side profiling (PS2_HITCH_LOG,
-  PS2_WAIT_STATS).
+- **Причина (из кода):** `PS2_PCSX2_VSYNC` нигде не задавался → GS открывался с `GSVSyncMode::Disabled`
+  (`gs_bridge.cpp: params.vsync ? FIFO : Disabled`). PCSX2 GS презентовал каждый кадр так быстро, как
+  эмуляция его produces (90–115 fps в логе window thread), быстрее display → SurfaceView буферный пул
+  истощался → Android BLASTBufferQueue flooded «Can not acquire next buffer (WTC=false), ret=2» (сотни
+  строк подряд, бурст → пауза → снова = стук чередуется). Эмуляция уже pace в 60 Hz, поэтому презентация
+  опережала дисплей.
+- **Решение (из PCSX2, документировано):** PCSX2 документирует, что на Android нужен FIFO vsync для
+  предотвращения BLASTBufferQueue NO_BUFFER_AVAILABLE thrashing (`VKSwapChain.cpp`). В `up_android.cpp`
+  `start_runtime_locked()` по умолчанию `PS2_PCSX2_VSYNC=1` (переопределяется `PS2_PCSX2_VSYNC=0`) → GS
+  открывается с `GSVSyncMode::FIFO` → презентация защищена по display refresh.
+- Проверить на устройстве: стук должен исчезнуть, BLASTBufferQueue-строки пропасть.
+
+### Прозрачность текстур 1–2 с — НЕ ЗАКРЫТА
+
+- Upload-пути синхронны/отсортированы, CLUT до upload, overlap-проверки (Overlaps/OverlapsValid) есть,
+  existing fixes (TEV/AutoFlush) на месте. Ведущий кандидат: staleness texture cache / render-to-texture
+  (`UserHacks_TextureInsideRt` — default Off). Включать TextureInsideRt глобально — риск регресси, нужен
+  device-confirmation (dump текстур/CLUT в момент прозрачности), чтобы точно определить, какая текстура
+  служит пустой. Точная причина + решение пока не подтверждены — APK по правилу не собирается.
 
 ### Статус
 
