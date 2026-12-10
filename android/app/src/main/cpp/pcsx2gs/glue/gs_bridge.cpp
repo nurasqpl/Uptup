@@ -111,7 +111,14 @@ bool open(const OpenParams& params)
 		// Vulkan talks to the whole swap chain of the surface; the GL context is bound to the window it opened with.
 		// Both read Host::AcquireRenderWindow, which returns the ANativeWindow the JNI layer stored.
 		const GSVSyncMode vsync = params.vsync ? GSVSyncMode::FIFO : GSVSyncMode::Disabled;
-		if (GSopen(options, renderer, g_RealGSMem, vsync, false))
+		// allow_present_throttle must match vsync: when FIFO is on, the GS must skip presentations that
+		// arrive faster than the display refresh (GSDevice::ShouldSkipPresentingFrame, gated on
+		// m_allow_present_throttle). Without it the GS presents every field as fast as the emulation
+		// produces it, overrunning SurfaceFlinger's buffer pool and flooding
+		// "BLASTBufferQueue: Can not acquire next buffer (WTC=false), ret=2" — which surfaces as the
+		// menu/texture flicker. FIFO alone paces the swapchain acquire but does not skip frames.
+		const bool allow_present_throttle = params.vsync;
+		if (GSopen(options, renderer, g_RealGSMem, vsync, allow_present_throttle))
 		{
 			g_renderer = renderer;
 			g_open = true;
