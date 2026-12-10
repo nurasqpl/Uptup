@@ -257,9 +257,14 @@ class SettingsDialog(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             w.setDecorFitsSystemWindows(false)
-            w.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            // The insets controller is derived from the decor view, which is not ready during
+            // onStart — calling it there NPEs (null DecorView). Guard it; onWindowFocusChanged
+            // re-applies once the window is attached and the decor view exists.
+            w.decorView?.let {
+                w.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
             }
         } else {
             w.decorView.systemUiVisibility = (

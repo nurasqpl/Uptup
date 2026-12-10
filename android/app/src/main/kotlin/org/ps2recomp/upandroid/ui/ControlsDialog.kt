@@ -38,11 +38,11 @@ class ControlsDialog(
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window?.setDecorFitsSystemWindows(false)
-            window?.insetsController?.let { c ->
-                c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
         }
+        // Hide the system bars once the window is shown. The insets controller is derived from
+        // the decor view, which does not exist yet during onCreate — calling it here NPEs
+        // (PhoneWindow.getInsetsController -> null DecorView), which crashed the dialog on open.
+        setOnShowListener { applySystemBars() }
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -191,4 +191,13 @@ class ControlsDialog(
     }
 
     private fun playBack() { MenuSound.play(context, "back") }
+
+    private fun applySystemBars() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R)
+            return
+        window?.insetsController?.let { c ->
+            c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+            c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
 }
