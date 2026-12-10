@@ -109,13 +109,14 @@
                     android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btn_menu_controls"
+                    android:id="@+id/btn_menu_telegram"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="54dp"
                     android:layout_marginTop="11dp"
                     android:background="@drawable/btn_up_secondary"
+                    android:drawableTop="@drawable/ic_telegram"
                     android:letterSpacing="0.12"
-                    android:text="У П Р А В Л Е Н И Е"
+                    android:text="T E L E G R A M"
                     android:textColor="@color/up_gold"
                     android:textSize="13sp"
                     android:textStyle="bold" />

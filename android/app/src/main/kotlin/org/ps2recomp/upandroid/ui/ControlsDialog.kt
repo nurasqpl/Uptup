@@ -39,10 +39,10 @@ class ControlsDialog(
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window?.setDecorFitsSystemWindows(false)
         }
-        // Hide the system bars once the window is shown. The insets controller is derived from
-        // the decor view, which does not exist yet during onCreate — calling it here NPEs
-        // (PhoneWindow.getInsetsController -> null DecorView), which crashed the dialog on open.
-        setOnShowListener { applySystemBars() }
+        // Hide the system bars once the window is attached and focused. The insets controller is
+        // derived from the decor view, which does not exist yet during onCreate - calling it here
+        // NPEs (PhoneWindow.getInsetsController -> null DecorView), which crashed the dialog on open.
+        // onWindowFocusChanged(true) fires after the decor view is attached, so it is safe.
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -191,6 +191,12 @@ class ControlsDialog(
     }
 
     private fun playBack() { MenuSound.play(context, "back") }
+
+    // The decor view is attached and the window has focus here, so the insets controller is valid.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applySystemBars()
+    }
 
     private fun applySystemBars() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R)

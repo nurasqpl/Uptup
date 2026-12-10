@@ -26,7 +26,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import org.ps2recomp.upandroid.databinding.ActivityMainBinding
-import org.ps2recomp.upandroid.ui.ControlsDialog
 import org.ps2recomp.upandroid.ui.SettingsDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private var progressDialogLabel: TextView? = null
     private var isProcessingIso = false
     private var activeSettingsDialog: SettingsDialog? = null
-    private var controlsDialog: Dialog? = null
 
     private val pickIsoLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -259,21 +257,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 2. CONTROLS BUTTON (УПРАВЛЕНИЕ)
-        binding.btnMenuControls.setOnClickListener {
+        // 2. TELEGRAM BUTTON (opens the @android_port channel)
+        binding.btnMenuTelegram.setOnClickListener {
             MenuSound.play(this, "click")
             activeSettingsDialog?.takeIf { it.isShowing }?.dismiss()
-            val dialog = ControlsDialog(context = this, onBack = {})
-            controlsDialog = dialog
-            dialog.setOnDismissListener { controlsDialog = null }
-            dialog.show()
+            openTelegramChannel()
         }
 
         // 3. SETTINGS BUTTON (Opens 5-Tab Dialog: Graphics, Controls, Sound, Saves, Logs)
         binding.btnMenuSettings.setOnClickListener {
             MenuSound.play(this, "click")
             settings.reload()
-            controlsDialog?.takeIf { it.isShowing }?.dismiss()
             activeSettingsDialog = SettingsDialog(
                 context = this,
                 settings = settings,
@@ -295,6 +289,22 @@ class MainActivity : ComponentActivity() {
             MenuSound.play(this, "back")
             finishAffinity()
         }
+    }
+
+    /** Open the @android_port Telegram channel (app if installed, web fallback otherwise). */
+    private fun openTelegramChannel() {
+        val url = "https://t.me/android_port"
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(intent) }
+            .onFailure {
+                // No Telegram/browser to handle the URL: fall back to copying it to the clipboard.
+                runCatching {
+                    val clip = android.content.ClipData.newPlainText("telegram", url)
+                    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                }
+            }
     }
 
     private fun bootGameActivity() {
