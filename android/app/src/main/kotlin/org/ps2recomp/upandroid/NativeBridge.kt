@@ -47,6 +47,8 @@ object NativeBridge {
     external fun setFpsMode(fpsIdx: Int)
     external fun setAspectRatio(aspectIdx: Int)
     external fun setResolutionScale(resScaleIdx: Int)
+    // Display refresh rate in Hz: feeds the present throttle so it caps to the real display rate.
+    external fun setRefreshRate(rate: Float)
     // PCSX2's Hardware Download Mode: 0 Enabled, 1 EnabledForceFull, 2 NoReadbacks, 3 Unsynchronized, 4 Disabled
     external fun setDownloadMode(mode: Int)
     external fun setHudLayout(mode: Int)

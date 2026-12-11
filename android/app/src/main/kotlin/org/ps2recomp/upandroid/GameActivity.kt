@@ -2,6 +2,7 @@ package org.ps2recomp.upandroid
 
 import android.app.AlertDialog
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
@@ -37,6 +38,24 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var inGameSettingsDialog: SettingsDialog? = null
     private var lastBackPressTimeMs = 0L
     private var backPressCount = 0
+
+    // The display's refresh rate feeds the native present throttle, so the GS caps presentation to the real display
+    // rate instead of a fixed 60 Hz. Phones switch 60/120 Hz dynamically, so a listener keeps it current.
+    private val displayListener = object : DisplayManager.DisplayListener() {
+        override fun onDisplayAdded(displayId: Int) = applyRefreshRate()
+        override fun onDisplayRemoved(displayId: Int) = applyRefreshRate()
+        override fun onDisplayChanged(displayId: Int) = applyRefreshRate()
+    }
+
+    private fun applyRefreshRate() {
+        val rate = try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            wm?.defaultDisplay?.refreshRate ?: 60.0f
+        } catch (_: Throwable) {
+            60.0f
+        }
+        NativeBridge.setRefreshRate(rate)
+    }
 
     private val importSaveLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
         if (uri != null) {
@@ -230,6 +249,10 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
         inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager
         inputManager?.registerInputDeviceListener(inputDeviceListener, null)
+        getSystemService(Context.DISPLAY_SERVICE)?.let {
+            (it as? DisplayManager)?.registerDisplayListener(displayListener, null)
+        }
+        applyRefreshRate()
         checkConnectedControllers()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -564,6 +587,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     override fun onDestroy() {
         super.onDestroy()
         inputManager?.unregisterInputDeviceListener(inputDeviceListener)
+        (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.unregisterDisplayListener(displayListener)
         lastGameMotorState = 0
         hapticController.release()
         NativeBridge.setAudioMuted(true)
@@ -614,6 +638,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 )
             } catch (_: Throwable) {}
         }
+        applyRefreshRate()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -626,6 +651,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 )
             } catch (_: Throwable) {}
         }
+        applyRefreshRate()
         val rendererIdx = intent.getIntExtra("rendererIdx", settings.rendererIdx)
         val resolutionIdx = intent.getIntExtra("resolutionIdx", settings.resolutionIdx)
         val aspectIdx = intent.getIntExtra("aspectIdx", settings.aspectIdx)

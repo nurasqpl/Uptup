@@ -666,7 +666,17 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setFpsMode(JNIE
     // the game already keeps cannot be raised by the app. Say what the setting means instead of pretending to apply it.
     stub("setFpsMode (the picture's rate is the game's own; the app does not cap it)");
 }
-JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint) { stub("setAspectRatio"); }
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setAspectRatio(JNIEnv *, jobject, jint idx) {
+    // 0 = 16:9, 1 = 4:3, 2 = Stretch (full screen). Applied live on the next frame; the default (2) fills the phone.
+    pcsx2gs_bridge::set_aspect_ratio(idx);
+    logf("[gs] the aspect ratio setting is %d (16:9 / 4:3 / Full Screen)", idx);
+}
+// The display's refresh rate in Hz. Feeds the FIFO present throttle so it caps to the real display rate instead of a
+// fixed 60 Hz, which on a high-refresh phone would skip frames the display could show. Re-applied whenever the rate
+// changes (the app calls it on surface changes and from a display listener).
+JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setRefreshRate(JNIEnv *, jobject, jfloat rate) {
+    pcsx2gs_bridge::set_refresh_rate(rate);
+}
 // SettingsRepository.resolutionIdx is 1-based (the dialog's list is offset by one: its first row, 0.75x, is index 1);
 // 0 is never stored. Reading it as 0-based put every choice one step too high - "1.0x" drew at 2x, four times the
 // pixels on a mid-range phone, and the frame rate fell from 9 to 5. The scale the GS gets is the choice itself.
@@ -796,7 +806,7 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_clearSessionSpi
 
 // The window: an ANativeWindow from the app's Surface. The first call starts the game; a later one (the app came back) attaches the new window.
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreated(JNIEnv *env, jobject, jobject surface, jint width, jint height,
-                                                                           jint renderer_idx, jint, jint, jint) {
+                                                                           jint renderer_idx, jint resScaleIdx, jint aspectIdx, jint fpsIdx) {
     ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
     if (!window) {
         logf("[window] the surface has no native window");
@@ -808,6 +818,9 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreate
         ANativeWindow_release(g.window);
     }
     g.window = window;
+    // The aspect ratio the app chose (0 = 16:9, 1 = 4:3, 2 = Full Screen). Stored now; open() applies it, so the
+    // first frame is framed full-screen instead of the GS's 4:3/3:2 letterbox.
+    pcsx2gs_bridge::set_aspect_ratio(aspectIdx);
     ps2::WindowTarget target;
     target.kind = ps2::WindowTarget::Android;
     target.surface = window;

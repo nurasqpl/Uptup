@@ -16,6 +16,7 @@
 #endif
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -37,6 +38,31 @@ namespace
 std::mutex g_mutex;
 bool g_open = false;
 GSRendererType g_renderer = GSRendererType::Auto;  // what open() created, for renderer_name()
+
+// The app's display settings, applied to the GS. The aspect ratio is written to both the GS option and the live
+// presentation value (see set_aspect_ratio); the refresh rate feeds the FIFO throttle's rate cap.
+int g_aspect_idx = 2;        // 0 = 16:9, 1 = 4:3, 2 = Stretch (full screen, the device's own aspect)
+float g_refresh_rate = 0.0f; // display refresh rate in Hz, from the app's Display (0 = unknown)
+// The current window, kept so set_refresh_rate() can rebuild the WindowInfo with the new refresh rate.
+void* g_window_surface = nullptr;
+uint32_t g_window_width = 0;
+uint32_t g_window_height = 0;
+
+// Applies g_aspect_idx to the GS. Must be called with g_mutex held (or before the device exists).
+void apply_aspect()
+{
+    AspectRatioType ar;
+    switch (g_aspect_idx)
+    {
+        case 0: ar = AspectRatioType::R16_9; break;
+        case 1: ar = AspectRatioType::R4_3; break;
+        default: ar = AspectRatioType::Stretch; break;
+    }
+    GSConfig.AspectRatio = ar;
+    // The pinned tree's CalculateDrawDstRect reads EmuConfig.CurrentAspectRatio and never copies GSConfig.AspectRatio
+    // into it, so both are set: the GS option stays consistent and the on-screen frame actually changes.
+    EmuConfig.CurrentAspectRatio = ar;
+}
 
 // GSPrivRegSet offsets (pcsx2/GS/GSRegs.h).
 constexpr uint32_t kRegStride = 0x10;
@@ -122,6 +148,9 @@ bool open(const OpenParams& params)
 		{
 			g_renderer = renderer;
 			g_open = true;
+			// The aspect ratio is not part of OpenParams; apply the app's choice now so the first frame is framed
+			// the way the app asked (Stretch = full screen by default, not the GS's 4:3/3:2 letterbox).
+			apply_aspect();
 			if (renderer != first)
 			{
 				// Not silent: a "Safe Compatibility" phone whose GLES cannot make a context runs on Vulkan, and the log
@@ -251,12 +280,49 @@ void update_window(void* surface, uint32_t width, uint32_t height)
 	window.window_handle = surface;
 	window.surface_width = width;
 	window.surface_height = height;
+	// The display refresh rate, so the FIFO throttle caps to the real display instead of a fixed 60 Hz. Read outside
+	// the bridge lock is fine: it is a plain value the app only ever raises to the current display rate, and the glue
+	// lock below protects what the GS actually reads.
+	window.surface_refresh_rate = g_refresh_rate;
+	// Keep the window so set_refresh_rate() can rebuild it with a new refresh rate.
+	g_window_surface = surface;
+	g_window_width = width;
+	g_window_height = height;
 	// Set before taking the bridge lock: the glue has its own lock, and GS reads the window from it.
 	pcsx2gs_glue_set_window(window);
 
 	std::lock_guard<std::mutex> lock(g_mutex);
 	if (g_open)
 		GSUpdateDisplayWindow();
+}
+
+void set_aspect_ratio(int idx)
+{
+	std::lock_guard<std::mutex> lock(g_mutex);
+	g_aspect_idx = std::clamp(idx, 0, 2);
+	if (g_open)
+		apply_aspect();
+}
+
+void set_refresh_rate(float rate)
+{
+	std::lock_guard<std::mutex> lock(g_mutex);
+	if (rate <= 0.0f || rate == g_refresh_rate)
+		return;
+	g_refresh_rate = rate;
+	if (g_open && g_window_surface)
+	{
+		// Rebuild the window info with the new refresh rate and push it through, so the swap chain's m_window_info
+		// (and the throttle that reads it) picks up the real display rate.
+		WindowInfo window;
+		window.type = WindowInfo::Type::Android;
+		window.window_handle = g_window_surface;
+		window.surface_width = g_window_width;
+		window.surface_height = g_window_height;
+		window.surface_refresh_rate = rate;
+		pcsx2gs_glue_set_window(window);
+		GSUpdateDisplayWindow();
+	}
 }
 
 void set_scale(float scale)

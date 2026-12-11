@@ -74,4 +74,15 @@ void set_scale(float scale);
 // Applies on the next frame.
 void set_download_mode(int mode);
 
+// Aspect ratio: 0 = 16:9, 1 = 4:3, 2 = Stretch (full screen, the device's own aspect — the app's default). Sets both
+// the GS option (GSConfig.AspectRatio) and the live presentation value (EmuConfig.CurrentAspectRatio): the pinned
+// tree's CalculateDrawDstRect reads the latter and never copies the former into it, so setting only GSConfig would
+// not change the on-screen frame (it would stay letterboxed at the 4:3/3:2 default). Applies on the next frame.
+void set_aspect_ratio(int idx);
+
+// Display refresh rate in Hz (e.g. 60, 120). Used to cap the presentation rate (the FIFO throttle) to the real
+// display rate instead of a fixed 60 Hz fallback, so a high-refresh phone is not capped below its own rate. The
+// window is rebuilt so the GS picks up the new value. Applies on the next window update.
+void set_refresh_rate(float rate);
+
 } // namespace pcsx2gs_bridge

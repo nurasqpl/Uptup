@@ -356,8 +356,8 @@ class SettingsDialog(
     // ==========================================
     private fun buildGraphicsTab() {
         addSectionHeader("GPU RENDERING ENGINE")
-        addNote("Applied: Renderer (Vulkan / OpenGL ES, with a fallback), Internal Resolution, Hardware Download Mode. " +
-            "Aspect ratio and HUD layout are not applied yet.")
+        addNote("Applied: Renderer (Vulkan / OpenGL ES, with a fallback), Internal Resolution, Aspect Ratio, Hardware Download Mode. " +
+            "HUD layout is not applied yet.")
 
         addSpinnerRow(
             if (isMidGame) "Graphics Renderer (Set in Main Menu)" else "Graphics Renderer",
