@@ -56,11 +56,11 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     // Pushes the real refresh rate to the native present throttle (which caps the GS's FIFO present to the display rate)
-    // and tells the Surface the display's refresh rate. AUTO_SOURCE, not FIXED_SOURCE: a fixed high rate (e.g. 120 Hz on a
-    // 120 Hz panel) is a rate the GS cannot sustain at a high internal resolution (at 2x it renders slower than the display
-    // and commits below 120), and a fixed rate the producer cannot match starves the Surface's buffer queue and blanks the
-    // screen. AUTO_SOURCE lets SurfaceFlinger adapt to the GS's actual commit rate, so the image stays visible at every
-    // internal resolution while still letting a fast enough GS run at the full display rate.
+    // and tells the Surface the display's refresh rate. FRAME_RATE_COMPATIBILITY_DEFAULT (not FIXED_SOURCE): a fixed rate
+    // (e.g. 120 Hz on a 120 Hz panel) is a rate the GS cannot sustain at a high internal resolution — at 2x it renders
+    // slower than the display and commits below 120, so a fixed rate starves the Surface's buffer queue and blanks the
+    // screen. DEFAULT lets SurfaceFlinger adapt to the GS's actual commit rate at every internal resolution while still
+    // allowing a fast enough GS to run at the full display rate. This is the compatibility Android recommends for games.
     private fun applyRefreshRate(surface: Surface? = null) {
         val rate = displayRefreshRate()
         NativeBridge.setRefreshRate(rate)
@@ -69,7 +69,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
                 try {
                     it.setFrameRate(
                         rate,
-                        Surface.FRAME_RATE_COMPATIBILITY_AUTO_SOURCE,
+                        Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                         Surface.CHANGE_FRAME_RATE_ALWAYS
                     )
                 } catch (_: Throwable) {}
