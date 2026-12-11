@@ -157,9 +157,9 @@ class SettingsRepository(context: Context) {
                 putInt("res_idx_v5", def)
                 return def
             }
-            return getSafeInt("res_idx_v5", 2).coerceIn(1, 5) // 0 (0.5x) только для Potato, убран
+            return getSafeInt("res_idx_v5", 2).coerceIn(1, 3) // 0 (0.5x) только для Potato, убран; 3..5 (3x/4x) слишком тяжелы для GPU - не предлагаются
         }
-        set(value) = putInt("res_idx_v5", value.coerceIn(1, 5))
+        set(value) = putInt("res_idx_v5", value.coerceIn(1, 3))
 
     var aspectIdx: Int
         get() {

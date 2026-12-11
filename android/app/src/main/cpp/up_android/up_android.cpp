@@ -680,9 +680,11 @@ JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setRefreshRate(
 // SettingsRepository.resolutionIdx is 1-based (the dialog's list is offset by one: its first row, 0.75x, is index 1);
 // 0 is never stored. Reading it as 0-based put every choice one step too high - "1.0x" drew at 2x, four times the
 // pixels on a mid-range phone, and the frame rate fell from 9 to 5. The scale the GS gets is the choice itself.
+// The list stops at 2.0x: 3x/4x collapse the frame rate to ~8-10 fps and saturate the Surface buffer queue (ret=2),
+// blanking the screen, so they are not offered (and the bridge caps the multiplier at 2x as a backstop).
 JNIEXPORT void JNICALL Java_org_ps2recomp_upandroid_NativeBridge_setResolutionScale(JNIEnv *, jobject, jint idx) {
-    static const float kScales[] = {0.75f, 1.0f, 2.0f, 3.0f, 4.0f};  // index 1..5 -> 0.75x .. 4x
-    const int clamped = idx < 1 ? 1 : (idx > 5 ? 5 : idx);
+    static const float kScales[] = {0.75f, 1.0f, 2.0f};  // index 1..3 -> 0.75x .. 2x
+    const int clamped = idx < 1 ? 1 : (idx > 3 ? 3 : idx);
     g.scale.store(kScales[clamped - 1]);
     if (pcsx2gs_bridge::is_open()) {
         pcsx2gs_bridge::set_scale(kScales[clamped - 1]);

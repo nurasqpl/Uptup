@@ -48,6 +48,12 @@ void* g_window_surface = nullptr;
 uint32_t g_window_width = 0;
 uint32_t g_window_height = 0;
 
+// The highest internal resolution multiplier the GS may use. A phone's GPU cannot sustain 3x/4x internal resolution:
+// the frame rate collapses to ~8-10 fps and the Surface's BLASTBufferQueue saturates ("Can not acquire next buffer
+// (WTC=false), ret=2"), so the rendered image drops out of view. 2x renders smoothly (~55 fps) on this device, so it is
+// the ceiling the bridge enforces no matter what scale the app passes in.
+constexpr float kMaxUpscaleMultiplier = 2.0f;
+
 // Applies g_aspect_idx to the GS. Must be called with g_mutex held (or before the device exists).
 void apply_aspect()
 {
@@ -133,7 +139,7 @@ bool open(const OpenParams& params)
 	{
 		Pcsx2Config::GSOptions options;  // its constructor sets the tree's defaults (see host_glue.cpp)
 		options.Renderer = renderer;
-		options.UpscaleMultiplier = params.scale;
+		options.UpscaleMultiplier = std::min(params.scale, kMaxUpscaleMultiplier);
 		// Vulkan talks to the whole swap chain of the surface; the GL context is bound to the window it opened with.
 		// Both read Host::AcquireRenderWindow, which returns the ANativeWindow the JNI layer stored.
 		const GSVSyncMode vsync = params.vsync ? GSVSyncMode::FIFO : GSVSyncMode::Disabled;
@@ -331,7 +337,7 @@ void set_scale(float scale)
 	if (!g_open || !(scale > 0.0f))
 		return;
 	Pcsx2Config::GSOptions options = GSConfig;
-	options.UpscaleMultiplier = scale;
+	options.UpscaleMultiplier = std::min(scale, kMaxUpscaleMultiplier);
 	GSUpdateConfig(options);
 }
 
