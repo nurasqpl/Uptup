@@ -373,8 +373,7 @@ class SettingsDialog(
 
         val resOptions = listOf(
             "0.75x (Performance Boost - Mali / Adreno Mid-Range)",
-            "1.0x (Native PS2 512x448 - Authentic Console Default)",
-            "2.0x (1024x896 2x HD - Flagship Balanced)"
+            "1.0x (Native PS2 512x448 - Authentic Console Default)"
         )
         val resOffset = 1
         if (settings.resolutionIdx == 0) {

@@ -151,15 +151,14 @@ class SettingsRepository(context: Context) {
                 val tier = if (isCortexA53OrPotato) 1 else deviceTier
                 val def = when {
                     tier <= 1 -> 1 // 0.75x for Potato / Low-End
-                    tier == 2 -> 2 // 1.0x Native for Mid-Range
-                    else -> 3      // 2.0x HD for Flagship
+                    else -> 2      // 1.0x Native for everything else (2x+ saturates the Surface buffer queue on this GPU)
                 }
                 putInt("res_idx_v5", def)
                 return def
             }
-            return getSafeInt("res_idx_v5", 2).coerceIn(1, 3) // 0 (0.5x) только для Potato, убран; 3..5 (3x/4x) слишком тяжелы для GPU - не предлагаются
+            return getSafeInt("res_idx_v5", 2).coerceIn(1, 2) // 0 (0.5x) только для Potato, убран; 2x+ слишком тяжелы для GPU - не предлагаются
         }
-        set(value) = putInt("res_idx_v5", value.coerceIn(1, 3))
+        set(value) = putInt("res_idx_v5", value.coerceIn(1, 2))
 
     var aspectIdx: Int
         get() {
