@@ -47,14 +47,31 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
         override fun onDisplayChanged(displayId: Int) = applyRefreshRate()
     }
 
-    private fun applyRefreshRate() {
-        val rate = try {
-            val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-            wm?.defaultDisplay?.refreshRate ?: 60.0f
-        } catch (_: Throwable) {
-            60.0f
-        }
+    // The display's refresh rate, or 60 Hz if it cannot be read.
+    private fun displayRefreshRate(): Float = try {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        wm?.defaultDisplay?.refreshRate ?: 60.0f
+    } catch (_: Throwable) {
+        60.0f
+    }
+
+    // Pushes the real refresh rate to the native present throttle and asks the Surface to commit at that rate too, so
+    // the SurfaceView and the GS's FIFO present run in sync with the display (a hard-coded 60 Hz on a 120 Hz panel
+    // desynchronises the two and surfaces as irregular frame timing / buffer starvation).
+    private fun applyRefreshRate(surface: Surface? = null) {
+        val rate = displayRefreshRate()
         NativeBridge.setRefreshRate(rate)
+        surface?.let {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    it.setFrameRate(
+                        rate,
+                        Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                        Surface.CHANGE_FRAME_RATE_ALWAYS
+                    )
+                } catch (_: Throwable) {}
+            }
+        }
     }
 
     private val importSaveLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
@@ -629,29 +646,11 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                holder.surface.setFrameRate(
-                    60.0f,
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
-                    Surface.CHANGE_FRAME_RATE_ALWAYS
-                )
-            } catch (_: Throwable) {}
-        }
-        applyRefreshRate()
+        applyRefreshRate(holder.surface)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                holder.surface.setFrameRate(
-                    60.0f,
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
-                    Surface.CHANGE_FRAME_RATE_ALWAYS
-                )
-            } catch (_: Throwable) {}
-        }
-        applyRefreshRate()
+        applyRefreshRate(holder.surface)
         val rendererIdx = intent.getIntExtra("rendererIdx", settings.rendererIdx)
         val resolutionIdx = intent.getIntExtra("resolutionIdx", settings.resolutionIdx)
         val aspectIdx = intent.getIntExtra("aspectIdx", settings.aspectIdx)
