@@ -1,0 +1,93 @@
+name: android-kotlin
+
+# Checks the Android app's Kotlin and resources only: Gradle compiles the Kotlin sources of :app and packs the resources
+# (compileDebugKotlin, processDebugResources). It builds no native library and no APK, so it can run before the APK does.
+# Started by a push to this branch that touches android/, or by hand. The log goes to annotations (the run's logs cannot be
+# fetched from outside GitHub).
+
+on:
+  push:
+    branches: [arena/9e613e28-uptup]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-kotlin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kotlin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'  # the Gradle of android/gradle/wrapper (AGP 9 needs Gradle 9)
+
+      - name: Install the Android SDK parts the app compiles with
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/cmdline-tools"
+          if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q -o "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+            rm -rf "$sdk/cmdline-tools/latest"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
+          "$sdkmanager" --sdk_root="$sdk" "platforms;android-35" "build-tools;35.0.0" "build-tools;36.0.0" > /dev/null
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "SDK: $(ls "$sdk/platforms" | tr '\n' ' ')"
+
+      - name: Compile the Kotlin and pack the resources
+        run: |
+          set -uo pipefail
+          mkdir -p build/android-kotlin
+          log=build/android-kotlin/gradle.log
+          cd android
+          attempt=1
+          # Maven Central answers 429 (Too Many Requests) to shared runners now and then: Gradle is run again after a pause.
+          until gradle --no-daemon :app:compileDebugKotlin :app:processDebugResources > "../$log" 2>&1; do
+            if [ "$attempt" -ge 4 ]; then
+              code=1
+              break
+            fi
+            attempt=$((attempt + 1))
+            echo "Gradle failed: trying again in $((60 * (attempt - 1))) s (attempt $attempt)" >&2
+            sleep $((60 * (attempt - 1)))
+          done
+          code=${code:-0}
+          cd ..
+          if [ "$code" -ne 0 ]; then
+            # The error lines first, then the end of the log, as annotations (a message is cut at about 4 KB).
+            { grep -n -E "^e: |error:|FAILED|Unresolved|What went wrong" "$log" | head -n 40; echo "--- end of gradle.log:"; tail -n 120 "$log"; } | cut -c1-240 > "$log.report"
+            escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+            split -C 3000 "$log.report" "$log.part."
+            for part in "$log.part."*; do echo "::error::gradle: $(escape < "$part")"; done
+            exit "$code"
+          fi
+          echo "Kotlin and resources compile: $(grep -c '^w: ' "$log" || true) warnings"
+          grep -E '^w: ' "$log" | head -n 40 | cut -c1-240 > "$log.warnings" || true
+          split -C 3000 "$log.warnings" "$log.wpart." || true
+          for part in "$log.wpart."*; do echo "::notice::gradle warnings: $(sed -e 's/%/%25/g' -e 's/\r/%0D/g' -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g' < "$part")"; done
+          tail -3 "$log"
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-kotlin-log-${{ github.run_id }}
+          path: build/android-kotlin/
+          if-no-files-found: ignore
+          retention-days: 7

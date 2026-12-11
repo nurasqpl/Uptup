@@ -1,0 +1,138 @@
+name: android-emulator
+
+# Installs the newest Up APK (a successful recompile run's ps2-android-up artifact) in a small Android emulator on this runner
+# (x86_64, Google APIs, the arm64 libraries run through the emulator's ARM translation), starts the app, and keeps its logcat.
+# Started by a push to this branch that touches this file or android/ci/, or by hand (Actions > android-emulator > Run workflow
+# on the branch). The logcat is the artifact emulator-logcat; the summary has the app's own lines.
+
+on:
+  push:
+    branches: [arena/9e613e28-uptup, arena/698e74ac-uptup]
+    paths:
+      - '.github/workflows/android-emulator.yml'
+      - 'android/ci/**'
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: 'Run id of the recompile run to take the APK from (empty = the newest successful one on this branch)'
+        required: false
+        default: ''
+      api_level:
+        # 35, not 30: the API 30 image's ARM translator (ndk_translation 0.2.2) aborts on baseline ARMv8.0
+        # instructions that every arm64 phone has (fcvtzu/fcvtzs, "Undefined instruction 0x7ee1b800" ->
+        # SIGILL in DecodeSimdScalarTwoRegMisc), so an arm64 app cannot boot there. The 35 image translates them.
+        # (26 = Android 8.0 is the oldest the app installs on; 30 = Android 11; 35 = Android 15.)
+        description: 'Android version of the emulator (26, 30 or 35; 35 is needed for the arm64 translation)'
+        required: false
+        default: '35'
+      release_tag:
+        description: 'Also put the APK on the releases page under this tag (empty = do not release)'
+        required: false
+        default: ''
+      release_note:
+        description: 'What this build is (the release note when release_tag is set)'
+        required: false
+        default: ''
+      drive_url:
+        description: 'Google Drive link to the Up disc image (the BOOT2 file and SYSTEM.CNF are taken from it)'
+        required: false
+        default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
+      renderer:
+        description: 'GS renderer the app should use: vulkan (the default) or opengl (OpenGL ES, "Safe Compatibility")'
+        required: false
+        default: 'vulkan'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Allow KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Find the APK run and download its artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RUN: ${{ inputs.apk_run_id }}
+        run: |
+          set -euo pipefail
+          run="${INPUT_RUN:-}"
+          if [ -z "$run" ]; then
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow recompile.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          echo "APK from recompile run $run"
+          echo "APK_RUN=$run" >> "$GITHUB_ENV"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'ps2-android-*' --dir "$RUNNER_TEMP/apk"
+          find "$RUNNER_TEMP/apk" -name '*.apk'
+
+      - name: Download the disc and take SYSTEM.CNF and BOOT2 out of it
+        # a failure here does not stop the check: the report then says why the disc is missing
+        continue-on-error: true
+        env:
+          DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
+        run: bash android/ci/prepare_disc.sh "$RUNNER_TEMP/disc"
+
+      - name: Start the emulator and check the app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level || 35 }}
+          target: google_apis
+          arch: x86_64
+          cores: 2
+          ram-size: 3072M
+          disk-size: 8G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: |
+            APK_DIR="$RUNNER_TEMP/apk" DISC_DIR="$RUNNER_TEMP/disc" DISC_ISO="$RUNNER_TEMP/disc/disc.iso" OUT_DIR="$GITHUB_WORKSPACE/emulator-out" WAIT_SECONDS=300 RENDERER="${{ inputs.renderer || 'vulkan' }}" bash android/ci/emulator-check.sh
+
+      # A build that is handed to a person, and an older one that is kept as a baseline, go on the releases page as
+      # well: an artifact needs a sign-in to download and expires, a release asset is a link that stays. What to release
+      # comes from the inputs, or from android/ci/release.json when this run was started by a push (a workflow's inputs
+      # are only offered on the default branch, so a push is how this branch can ask for one).
+      - name: Read the release request
+        id: want
+        run: |
+          set -uo pipefail
+          tag='${{ inputs.release_tag }}'
+          note='${{ inputs.release_note }}'
+          run='${{ inputs.apk_run_id }}'
+          if [ -z "$tag" ] && [ -f android/ci/release.json ]; then
+            tag=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('tag',''))")
+            note=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('note',''))")
+            run=$(python3 -c "import json;print(json.load(open('android/ci/release.json')).get('apk_run_id',''))")
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          { echo "tag=$tag"; echo "note=$note"; echo "run=${run:-$APK_RUN}"; } >> "$GITHUB_ENV"
+
+      - name: Put the APK on the releases page
+        if: ${{ always() && steps.want.outputs.tag != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)
+          [ -n "$apk" ] || { echo "no APK to release"; exit 1; }
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag > /dev/null 2>&1 || true
+          gh release create "$tag" "$apk#ps2-up-$tag.apk" --repo "$GITHUB_REPOSITORY" \
+            --title "Up APK $tag" --notes "${note:-The APK of recompile run $run.}"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url --jq '.url'
+
+      - name: Keep the logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-logcat-${{ github.run_id }}-${{ github.run_attempt }}
+          path: emulator-out/
+          if-no-files-found: warn
+          retention-days: 14

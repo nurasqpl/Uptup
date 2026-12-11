@@ -1,0 +1,528 @@
+name: Recompile PS2 game
+
+# Continues a game's static recompilation with the project's own port.sh/report.py pipeline.
+# The disc image is downloaded only on the runner; neither the image, nor the extracted game
+# files, nor the generated C++ are committed. The runner and the text reports are uploaded as
+# build artifacts, so a following run with the same game name continues from the saved entries.
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_name:
+        description: 'Short name of the game (letters, digits, . _ -)'
+        required: true
+        default: up
+      drive_url:
+        description: 'Google Drive link to the disc image (.iso, .bin/.cue, .zip, .7z or .chd)'
+        required: true
+        default: 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk'
+      frames:
+        description: 'Frames per exploring run'
+        required: true
+        default: '3600'
+      rounds:
+        description: 'Exploring runs at most (port.sh default is 8)'
+        required: true
+        default: '4'
+      timeout_minutes:
+        description: 'Minutes the whole port may take before it is stopped and reported'
+        required: true
+        default: '300'
+      build_windows:
+        description: 'Also cross-build a Windows ps2run.exe from the generated code'
+        type: boolean
+        default: false
+      fresh:
+        description: 'Ignore the saved continuation state and start from scratch'
+        type: boolean
+        default: false
+      build_android:
+        description: 'Also build an Android APK (arm64, scripts/android.sh) from the generated code'
+        type: boolean
+        default: false
+      android_gpu:
+        description: 'Android APK only: build the GS GPU path (wgpu-native for Android) and draw on the phone graphics chip by default. Off = software drawing.'
+        type: boolean
+        default: false
+      resume_from_artifact:
+        description: 'Artifact name with saved state (optional); empty means the newest ps2-state-<game>-*'
+        required: false
+        default: ''
+
+permissions:
+  contents: write  # the APK release (Put the APK on the releases page)
+  actions: read
+
+concurrency:
+  group: recompile-${{ inputs.game_name || 'up' }}
+  cancel-in-progress: false
+
+jobs:
+  recompile:
+    name: ${{ inputs.game_name || 'up' }} (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      GAME_NAME: ${{ inputs.game_name || 'up' }}
+      DRIVE_URL: ${{ inputs.drive_url || 'https://drive.google.com/file/d/1LIzZFzNoXUteK5fnJLT1P6vGoIxg1fDA/view?usp=drivesdk' }}
+      FRAMES: ${{ inputs.frames || '3600' }}
+      ROUNDS: ${{ inputs.rounds || '4' }}
+      PORT_TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '300' }}
+      PS2_AVX2: '0'
+      PS2_GS: cpu
+      PS2_JOBS: '2'
+      PS2_GPU_LOW_POWER: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the game name before it becomes a path
+        run: |
+          case "$GAME_NAME" in
+            ''|.*|*[!A-Za-z0-9._-]*) echo "game name '$GAME_NAME': use letters, digits, . _ and - only, not starting with a dot" >&2; exit 2 ;;
+          esac
+
+      - name: Free disk space for a DVD image and the build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libsdl2-dev ccache clang python3-venv p7zip-full file
+          clang++ --version | head -n 1
+          df -h /
+
+      - name: Cache compiler output
+        uses: actions/cache@v5
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ runner.os }}-
+
+      # entries.txt, overlays/, programs/, vu0/ and vu1/ are what the next port.sh run
+      # needs to continue where this one stopped. The disc image and the generated C++
+      # are deliberately not cached.
+      - name: Find the previous state artifact
+        id: previous
+        if: ${{ inputs.fresh != true }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.resume_from_artifact }}
+        run: |
+          set -uo pipefail
+          if [ -n "$WANTED" ]; then
+            id=$(gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.id, .name] | @tsv' 2>/dev/null | grep -F -- "$WANTED" | head -n1 | cut -f1)
+            name="$WANTED"
+            if [ -z "$id" ]; then
+              echo "::warning::resume_from_artifact '$WANTED' was not found among non-expired artifacts"
+            fi
+          else
+            # Only a ps2-state-* artifact holds continuation state. A newer
+            # ps2-linux-* artifact has the runner and report but no entries.txt,
+            # so choosing it would lose the continuation and skip the cache.
+            found=$(gh api --paginate "repos/${{ github.repository }}/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | [.created_at, .id, .name] | @tsv' | { grep -F "ps2-state-$GAME_NAME-" || true; } | sort -r | sed -n '1p')
+            id=$(printf '%s' "$found" | cut -f2)
+            name=$(printf '%s' "$found" | cut -f3-)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Previous state artifact: ${name:-none found} (id ${id:-none})"
+
+      - name: Restore continuation state
+        if: ${{ inputs.fresh != true && steps.previous.outputs.id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${{ github.repository }}/actions/artifacts/${{ steps.previous.outputs.id }}/zip" > "$RUNNER_TEMP/previous-state.zip"
+          rm -rf .state-restore
+          mkdir -p .state-restore
+          unzip -q "$RUNNER_TEMP/previous-state.zip" -d .state-restore
+          echo "Downloaded state files:"
+          find .state-restore -maxdepth 3 -type f | sort | sed -n '1,40p'
+
+      - name: Put the restored state where port.sh reads it
+        id: state
+        if: ${{ inputs.fresh != true && steps.previous.outputs.id != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "games/$GAME_NAME"
+          # The state artifact has the state files at its root; an older combined
+          # Linux artifact has them under games/<name>/.
+          src=.state-restore
+          if [ -d ".state-restore/games/$GAME_NAME" ]; then src=".state-restore/games/$GAME_NAME"; fi
+          for item in entries.txt misses.txt overlays programs vu0 vu1; do
+            if [ -e "$src/$item" ]; then
+              rm -rf "games/$GAME_NAME/$item"
+              mv "$src/$item" "games/$GAME_NAME/$item"
+            fi
+          done
+          rm -rf .state-restore
+          if [ -s "games/$GAME_NAME/entries.txt" ]; then
+            echo "has_entries=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_entries=false" >> "$GITHUB_OUTPUT"
+            echo 'The selected artifact has no entries.txt; the cache fallback will be tried.'
+          fi
+          echo "Restored state:"
+          find "games/$GAME_NAME" -maxdepth 2 -type f | sort | sed -n '1,40p'
+
+      # A cache keeps the same small state for runs that do not use the artifact;
+      # it is an addition, not the main continuation path (a cache expires in 7 days).
+      - name: Restore continuation state from cache
+        if: ${{ inputs.fresh != true && (steps.previous.outputs.id == '' || steps.state.outputs.has_entries == 'false') }}
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            games/${{ env.GAME_NAME }}/entries.txt
+            games/${{ env.GAME_NAME }}/misses.txt
+            games/${{ env.GAME_NAME }}/overlays
+            games/${{ env.GAME_NAME }}/programs
+            games/${{ env.GAME_NAME }}/vu0
+            games/${{ env.GAME_NAME }}/vu1
+          key: recomp-state-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: recomp-state-${{ env.GAME_NAME }}-
+
+      # The VU programs the phone met without a compiled version (seeds/README.md). Copied after the
+      # restore, so they are in the folders port.sh runs vurecomp on; a file that is already there is kept.
+      - name: Add the VU programs from seeds
+        run: |
+          set -euo pipefail
+          for unit in vu0 vu1; do
+            src="seeds/$GAME_NAME/$unit"
+            [ -d "$src" ] || continue
+            mkdir -p "games/$GAME_NAME/$unit"
+            for f in "$src"/*.bin; do
+              [ -e "$f" ] || continue
+              dst="games/$GAME_NAME/$unit/$(basename "$f")"
+              [ -e "$dst" ] || cp "$f" "$dst"
+            done
+            echo "$unit: $(ls "games/$GAME_NAME/$unit" | wc -l) programs"
+          done
+
+      - name: Download the disc image
+        id: download
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gdown-venv"
+          "$RUNNER_TEMP/gdown-venv/bin/pip" install --quiet 'gdown==6.5.2'
+          mkdir -p "$RUNNER_TEMP/game-image"
+          "$RUNNER_TEMP/gdown-venv/bin/python" -m gdown "$DRIVE_URL" -O "$RUNNER_TEMP/game-image/"
+          image=$(find "$RUNNER_TEMP/game-image" -maxdepth 1 -type f -printf '%s\t%p\n' | sort -nr | sed -n '1p' | cut -f2-)
+          if [ -z "$image" ] || [ ! -s "$image" ]; then
+            echo 'Google Drive returned no file (is the link shared as "anyone with the link"?)' >&2
+            exit 1
+          fi
+          # gdown keeps the Drive display name. It can include quotes or omit
+          # the real extension, while port.sh/disc.py choose the reader by the
+          # extension. Recognize the container and give the file a plain name;
+          # the image itself is unchanged.
+          kind=$(file -b "$image" || true)
+          echo "File type: $kind"
+          case "$kind" in
+            *HTML*|*html*) echo 'Google Drive returned an HTML page instead of the file: open the link for anyone with it.' >&2; exit 1 ;;
+          esac
+          image=$(python3 scripts/ci/normalize_image.py "$image" "$RUNNER_TEMP/game-image" "$kind")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "Downloaded: $(basename "$image") ($(stat -c %s "$image") bytes)"
+
+      - name: Recompile and explore
+        id: port
+        env:
+          IMAGE: ${{ steps.download.outputs.image }}
+        run: |
+          set +e
+          case "$FRAMES" in ''|*[!0-9]*|0*) echo "frames must be a positive number, got '$FRAMES'" >&2; exit 2 ;; esac
+          case "$ROUNDS" in ''|*[!0-9]*|0*) echo "rounds must be a positive number, got '$ROUNDS'" >&2; exit 2 ;; esac
+          case "$PORT_TIMEOUT_MINUTES" in ''|*[!0-9]*|0*) echo "timeout_minutes must be a positive number, got '$PORT_TIMEOUT_MINUTES'" >&2; exit 2 ;; esac
+          if [ "$PORT_TIMEOUT_MINUTES" -gt 330 ]; then
+            echo "timeout_minutes=$PORT_TIMEOUT_MINUTES is too long for one job: using 330" >&2
+            PORT_TIMEOUT_MINUTES=330
+          fi
+          # The fresh input skips the restore steps above (their if: conditions). It is NOT passed to port.sh: that script
+          # has no --fresh flag, and its argument parser exits 2 on an unknown option, which would stop the port at once.
+          extra=()
+          timeout_seconds=$(( PORT_TIMEOUT_MINUTES * 60 ))
+          bash scripts/ci/recompile.sh "$GAME_NAME" "$IMAGE" "$FRAMES" "$ROUNDS" "$timeout_seconds" "${extra[@]}"
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "report.py exit code: $code"
+          exit 0
+
+      # The frames a second of each exploring run (the runner's [fps] lines, runtime/src/system.cpp): a notice that the API shows,
+      # and the job summary. The report.md of the run has the same numbers in its 'The game itself' part.
+      # What the translation did (games/<game>/eerecomp.log, written by port.sh translate: exit status, unit files, table.cpp)
+      # and what generated/<game> holds. The APK build takes every .cpp of that folder, so a missing table shows here.
+      - name: Check the translation
+        if: ${{ always() }}
+        run: python3 scripts/ci/translation_report.py "$GAME_NAME"
+
+      # The round loop of port.sh, and what the vector recording holds: a round that added recorded vector programs keeps the
+      # loop going (port.sh count_vu_recorded), and the run is complete when neither side adds anything. Without these
+      # lines nothing in the run says how far the vector side got - the state artifact's size says nothing either way.
+      - name: Show the exploring rounds and the recorded vector programs
+        if: ${{ always() }}
+        run: |
+          set -uo pipefail
+          game="games/$GAME_NAME"
+          if [ -f "$game/report-port.log" ]; then
+            grep -aE '^[[:space:]]*round [0-9]+:|vector programs recorded' "$game/report-port.log" | tail -30 | while IFS= read -r l; do
+              echo "::notice title=Port::$l"
+            done || true  # a restored run may carry no round lines yet: grep finds none, exits 1, and -e+pipefail would fail the step
+          fi
+          for unit in vu0 vu1; do
+            n=$(find "$game/$unit" -maxdepth 1 -name '*.bin' 2>/dev/null | wc -l)
+            echo "recorded VU programs, $unit: $n"
+            find "$game/$unit" -maxdepth 1 -name '*.bin' -printf '%f\n' 2>/dev/null | head -8 | sed 's/^/  /' || true  # a restored run may have no recorded programs
+          done
+          {
+            echo "### Exploring rounds and recorded vector programs"
+            echo '```'
+            grep -aE '^[[:space:]]*round [0-9]+:' "$game/report-port.log" 2>/dev/null | tail -20 || true
+            for unit in vu0 vu1; do
+              echo "$unit: $(find "$game/$unit" -maxdepth 1 -name '*.bin' 2>/dev/null | wc -l) programs recorded"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show the speed of the exploring runs
+        if: always()
+        run: |
+          log="games/${GAME_NAME}/explore.log"
+          lines=$(grep -a '^\[fps\] ' "$log" 2>/dev/null || true)
+          if [ -z "$lines" ]; then
+            echo "::notice title=Speed::no [fps] line in explore.log (the runner did not stop at the end of a run)"
+            echo "No [fps] line in explore.log." >> "$GITHUB_STEP_SUMMARY"
+          else
+            while IFS= read -r l; do echo "::notice title=Speed::$l"; done <<< "$lines"
+            { echo "### Speed of the exploring runs (headless, software drawing)"; echo '```'; echo "$lines"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save continuation state
+        if: ${{ always() && hashFiles(format('games/{0}/entries.txt', env.GAME_NAME)) != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            games/${{ env.GAME_NAME }}/entries.txt
+            games/${{ env.GAME_NAME }}/misses.txt
+            games/${{ env.GAME_NAME }}/overlays
+            games/${{ env.GAME_NAME }}/programs
+            games/${{ env.GAME_NAME }}/vu0
+            games/${{ env.GAME_NAME }}/vu1
+          key: recomp-state-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Cross-build the Windows runner
+        if: ${{ always() && inputs.build_windows == true }}
+        run: |
+          set -e
+          if [ ! -d "generated/$GAME_NAME" ]; then
+            echo 'No generated code: the Linux step did not reach translation, nothing to cross-build.'
+            exit 0
+          fi
+          sh scripts/fetch_win_cross.sh
+          cmake -S . -B "build/win-$GAME_NAME" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/win-x86_64-mingw.cmake \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DPS2_GENERATED="$PWD/generated/$GAME_NAME"
+          ninja -C "build/win-$GAME_NAME" -j2 ps2run
+
+      # The state files share the common folder games/<name>, so they are at the
+      # root of this artifact and a later run can restore them directly.
+      - name: Upload the continuation state
+        if: ${{ always() && hashFiles(format('games/{0}/entries.txt', env.GAME_NAME)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps2-state-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            games/${{ env.GAME_NAME }}/entries.txt
+            games/${{ env.GAME_NAME }}/misses.txt
+            games/${{ env.GAME_NAME }}/overlays
+            games/${{ env.GAME_NAME }}/programs
+            games/${{ env.GAME_NAME }}/vu0
+            games/${{ env.GAME_NAME }}/vu1
+
+      - name: Upload the Linux runner and report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps2-linux-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            build/native-${{ env.GAME_NAME }}/ps2run
+            games/${{ env.GAME_NAME }}/explore.log
+            games/${{ env.GAME_NAME }}/report.md
+            games/${{ env.GAME_NAME }}/report.json
+            games/${{ env.GAME_NAME }}/report-port.log
+            games/${{ env.GAME_NAME }}/report-pictures
+
+      # The APK: the Kotlin app of android/ with libup_android.so (the runtime, the game's generated code and PCSX2's GS, scripts/android.sh).
+      # The disc is not in it: the app reads it from the file the user picks (android/README.md).
+      - name: Set up Java for the Android build
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install the Gradle build tool
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'  # the Gradle of android/gradle/wrapper (AGP 9 needs Gradle 9)
+
+      - name: Build the APK
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('generated/{0}/*.cpp', env.GAME_NAME)) != '' }}
+        env:
+          PS2_JOBS: '4'
+          PS2_ANDROID_GPU: ${{ inputs.android_gpu == true && 'ON' || 'OFF' }}
+        run: |
+          # The runner has no Android SDK at its usual path, so this step installs what the build needs into its own folder: the
+          # command-line tools from dl.google.com, then platform 34, build-tools 34.0.0 and the NDK. Everything writes to one log; a
+          # failure is also written as annotations (the error lines, then the end of the log): the run's logs cannot be fetched from
+          # outside GitHub, the annotations can.
+          mkdir -p "build/android-$GAME_NAME"
+          log="build/android-$GAME_NAME/build.log"
+          ndk_version=27.2.12479018
+          set +e
+          (
+            set -e
+            sdk="$RUNNER_TEMP/android-sdk"
+            mkdir -p "$sdk/cmdline-tools"
+            if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+              curl -fsSL --retry 3 -o "$RUNNER_TEMP/cmdline-tools.zip" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              unzip -q -o "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+              rm -rf "$sdk/cmdline-tools/latest"
+              mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+            fi
+            export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+            sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
+            "$sdkmanager" --sdk_root="$sdk" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "build-tools;36.0.0" "ndk;$ndk_version" > /dev/null
+            echo "SDK installed in $sdk: $(ls "$sdk/platforms" | tr '\n' ' ') $(ls "$sdk/ndk" | tr '\n' ' ')"
+            export ANDROID_NDK_HOME="$sdk/ndk/$ndk_version"
+            sh scripts/android.sh "$GAME_NAME" "$ANDROID_NDK_HOME"
+            # What the APK holds, for the annotations (its artifact cannot be read from outside GitHub). A check that finds nothing
+            # does not fail the build: the report says so.
+            apk="build/android-$GAME_NAME/ps2-$GAME_NAME.apk"
+            check="build/android-$GAME_NAME/apk-check"
+            rm -rf "$check" && mkdir -p "$check"
+            unzip -q "$apk" 'lib/*' 'classes*.dex' 'AndroidManifest.xml' -d "$check" || true
+            lib="$check/lib/arm64-v8a/libup_android.so"
+            {
+              echo "APK entries:"; unzip -l "$apk" || true
+              echo "dex files in the APK: $(unzip -l "$apk" | grep -c -E 'classes[0-9]*[.]dex' || true)"
+              echo "libup_android.so (stripped):"; readelf -h "$lib" | grep -E "Class|Machine|Type" || true
+              echo "libup_android.so needs:"; readelf -d "$lib" | grep NEEDED || true
+              echo "libup_android.so exports the JNI surface:"; nm -D --defined-only "$lib" | grep -c "Java_org_ps2recomp_upandroid_NativeBridge_" || true
+              echo "onSurfaceCreated:"; nm -D --defined-only "$lib" | grep -w Java_org_ps2recomp_upandroid_NativeBridge_onSurfaceCreated || echo "no onSurfaceCreated"
+              echo "game code linked (register_generated_code is strong):"; nm -D --defined-only "$lib" | grep -w register_generated_code || echo "no register_generated_code (the live compiler only)"
+            } > "$check/report.txt" 2>&1
+            cat "$check/report.txt"
+          ) > "$log" 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ]; then
+            # The run's logs cannot be read from outside GitHub, so the failure goes into annotations. A message is cut at about 4 KB,
+            # so the lines that name the failure come first, then the end of the log in parts of 3000 bytes.
+            escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+            { grep -n -E "FAILED|error:|undefined reference|No space|Killed|signal" "$log" | head -n 30; echo "--- end of build.log:"; tail -n 150 "$log"; } | cut -c1-240 > "$log.report"
+            rm -f "$log.part."*
+            split -C 3000 "$log.report" "$log.part."
+            for part in "$log.part."*; do echo "::error::build.log: $(escape < "$part")"; done
+            exit "$code"
+          fi
+          tail -3 "$log"
+          check="build/android-$GAME_NAME/apk-check"
+          escape() { sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/%0A/g'; }
+          rm -f "$check/part."*
+          split -C 3000 "$check/report.txt" "$check/part."
+          for part in "$check/part."*; do echo "::notice::apk report: $(escape < "$part")"; done
+
+      - name: Upload the APK
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps2-android-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: build/android-${{ env.GAME_NAME }}/ps2-${{ env.GAME_NAME }}.apk
+
+      # The APK build's log on a failure. The run's logs cannot be fetched from outside GitHub and the ::error:: annotations
+      # are not returned by the API for this repository, so the trimmed build log (build.log.report, written by the Build the
+      # APK step: the error lines, then the end of build.log) is written into the repo, where it can be read with the contents
+      # API. Read it, then delete it.
+      - name: Save the APK build log on failure
+        if: ${{ failure() && inputs.build_android == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          src="build/android-$GAME_NAME/build.log.report"
+          [ -f "$src" ] || { echo "no trimmed build log to save"; exit 0; }
+          content=$(base64 -w0 "$src")
+          gh api -X PUT "repos/${{ github.repository }}/contents/reports/android-$GAME_NAME-build-${{ github.run_id }}.log" \
+            -f "message=APK build log of run ${{ github.run_id }} (failure)" \
+            -f "content=$content" \
+            -f "branch=${{ github.ref_name }}" \
+            --jq '.path' || echo "the build log was not written to the repo"
+
+      # The APK as a release asset too, so it has a link that stays the same (a build artifact expires in 14 days and
+      # needs a GitHub sign-in to download). The tag carries the run id: two builds are never the same file, and the
+      # 11-fps build of 2026-12-06 stays where it is.
+      - name: Put the APK on the releases page
+        if: ${{ always() && inputs.build_android == true && hashFiles(format('build/android-{0}/ps2-{0}.apk', env.GAME_NAME)) != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          apk="build/android-$GAME_NAME/ps2-$GAME_NAME.apk"
+          tag="up-apk-${{ github.run_id }}"
+          gh release create "$tag" "$apk#ps2-$GAME_NAME-${{ github.run_id }}.apk" \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Up APK ${{ github.run_id }}" \
+            --notes "The Android build of run ${{ github.run_id }} (commit ${{ github.sha }}). Built by recompile.yml; the same file as the ps2-android-$GAME_NAME-${{ github.run_id }} artifact." \
+            || echo "the release was not made; the APK is still in the run's artifacts"
+
+      - name: Upload the Windows runner
+        if: ${{ always() && inputs.build_windows == true && hashFiles(format('build/win-{0}/ps2run.exe', env.GAME_NAME)) != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ps2-windows-${{ env.GAME_NAME }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            build/win-${{ env.GAME_NAME }}/ps2run.exe
+            build/win-${{ env.GAME_NAME }}/*.dll
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Рекомпиляция: $GAME_NAME"
+            echo
+            image='${{ steps.download.outputs.image }}'
+            echo "- Образ: ${image:+$(basename "$image")}"
+            echo "- Кадров за раунд: $FRAMES, раундов: $ROUNDS"
+            echo "- Код завершения report.py: ${{ steps.port.outputs.exit_code }}"
+            echo
+            if [ -f "games/$GAME_NAME/report.md" ]; then
+              sed -n '1,45p' "games/$GAME_NAME/report.md"
+            else
+              echo 'Отчёт не создан: смотрите report-port.log в артефакте.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if the port did not finish
+        if: always()
+        run: |
+          code='${{ steps.port.outputs.exit_code }}'
+          [ -n "$code" ] || code=1
+          exit "$code"

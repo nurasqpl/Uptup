@@ -1,0 +1,90 @@
+# Symbols that pcsx2_gs (PCSX2 GS, arm64, pinned 138daa01) needs from its host, from the link probe of CI run 47303010083.
+# The glue (our code, not PCSX2's) must define them. Many are no-ops for us (capture, dumps, FullscreenUI, crash handler).
+BuildVersion::GitTagHi
+BuildVersion::GitTagLo
+BuildVersion::GitTagMid
+CrashHandler::CrashSignalHandler(int, siginfo*, void*)
+EmuConfig
+EmuFolders::Cache
+EmuFolders::Logs
+EmuFolders::Resources
+EmuFolders::Snapshots
+EmuFolders::Textures
+EmuFolders::Videos
+FMVstarted
+FileSystem::OpenFDFileContentWithMode(char const*, char const*)
+FullscreenUI::Render()
+GSCapture::BeginCapture(float, GSVector2T<int>, float, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>)
+GSCapture::DeliverVideoFrame(GSTexture*)
+GSCapture::EndCapture()
+GSCapture::Flush()
+GSCapture::GetNextCaptureFileName()
+GSCapture::GetSize()
+GSCapture::IsCapturing()
+GSCapture::IsCapturingVideo()
+GSDumpBase::CreateUncompressedDump(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+GSDumpBase::CreateXzDump(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+GSDumpBase::CreateZstDump(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, unsigned int, unsigned int, unsigned int, unsigned int const*, freezeData const&, GSPrivRegSet const*)
+GSDumpBase::ReadFIFO(unsigned int)
+GSDumpBase::Transfer(int, unsigned char const*, unsigned long)
+GSDumpBase::VSync(int, bool, GSPrivRegSet const*)
+GSDumpReplayer::IsReplayingDump()
+GSDumpReplayer::IsRunner()
+GSDumpReplayer::RenderUI()
+GSDumpReplayer::UpdateGSStats()
+GSPng::Save(GSPng::Format, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>> const&, unsigned char const*, int, int, int, int, bool)
+GetVerticalFrequency()
+Host::AcquireRenderWindow(bool)
+Host::AddIconOSDMessage(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>, char const*, std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>, float)
+Host::AddKeyedOSDMessage(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>, std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>, float)
+Host::AddOSDMessage(std::__ndk1::basic_string<char, std::__ndk1::char_traits<char>, std::__ndk1::allocator<char>>, float)
+Host::BeginPresentFrame()
+Host::GetBaseBoolSettingValue(char const*, char const*, bool)
+Host::GetBaseIntSettingValue(char const*, char const*, int)
+Host::GetBoolSettingValue(char const*, char const*, bool)
+Host::GetStringSettingValue(char const*, char const*, char const*)
+Host::ReleaseRenderWindow()
+Host::ReportErrorAsync(std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>, std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>)
+Host::ReportFormattedErrorAsync(std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>, char const*, ...)
+Host::TranslateToString(std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>, std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>)
+Host::TranslateToStringView(std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>, std::__ndk1::basic_string_view<char, std::__ndk1::char_traits<char>>)
+ImGuiManager::Initialize()
+ImGuiManager::NewFrame()
+ImGuiManager::ReloadFonts()
+ImGuiManager::RenderOSD()
+ImGuiManager::RequestScaleUpdate()
+ImGuiManager::Shutdown(bool)
+ImGuiManager::SkipFrame()
+ImGuiManager::WindowResized()
+MTGS::ApplySettings()
+MTGS::RunOnGSThread(std::__ndk1::function<void ()>)
+MTGS::ToggleSoftwareRendering()
+MTGS::WaitGS(bool, bool, bool)
+PageFaultHandler::HandlePageFault(void*, void*, bool)
+Pcsx2Config::GSOptions::AspectRatioNames
+Pcsx2Config::GSOptions::GSOptions()
+Pcsx2Config::GSOptions::GetRendererName(GSRendererType)
+Pcsx2Config::GSOptions::RestartOptionsAreEqual(Pcsx2Config::GSOptions const&) const
+Pcsx2Config::GSOptions::ShouldDump(unsigned long, int) const
+Pcsx2Config::GSOptions::TriStateToOptionalBoolean(int)
+PerformanceMetrics::DumpSavedMetrics()
+PerformanceMetrics::GetInternalFPSMethod()
+PerformanceMetrics::IsSavingMetrics()
+PerformanceMetrics::OnGPUPresent(float, unsigned long, unsigned long)
+PerformanceMetrics::SetGSSWThread(unsigned int, Threading::ThreadHandle)
+PerformanceMetrics::SetGSSWThreadCount(unsigned int)
+PerformanceMetrics::StartSavingMetrics(unsigned int)
+PerformanceMetrics::Update(bool, bool, bool)
+RGBA8Image::RGBA8Image()
+RGBA8Image::RGBA8Image(RGBA8Image&&)
+RGBA8Image::SaveToFile(char const*, unsigned char) const
+ReportInterlaceMode()
+ReportVideoMode()
+ResolveSafPathUriJNI(char const*, bool)
+SysMemory::GetCodePtr(unsigned long)
+VMManager::GetDiscCRC()
+VMManager::GetDiscSerial()
+VMManager::GetTitle(bool)
+VMManager::HasValidVM()
+VMManager::Internal::GetSoftwareRendererProcessorList()
+pcsx2gs_get_frameskip
