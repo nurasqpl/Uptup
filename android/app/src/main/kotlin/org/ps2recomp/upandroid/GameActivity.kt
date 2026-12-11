@@ -41,7 +41,7 @@ class GameActivity : ComponentActivity(), SurfaceHolder.Callback {
 
     // The display's refresh rate feeds the native present throttle, so the GS caps presentation to the real display
     // rate instead of a fixed 60 Hz. Phones switch 60/120 Hz dynamically, so a listener keeps it current.
-    private val displayListener = object : DisplayManager.DisplayListener() {
+    private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = applyRefreshRate()
         override fun onDisplayRemoved(displayId: Int) = applyRefreshRate()
         override fun onDisplayChanged(displayId: Int) = applyRefreshRate()
